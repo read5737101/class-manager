@@ -65,7 +65,6 @@ const DEFAULTS = {
     out: ["오늘은 결석했어요. 놓친 부분은 다음 시간에 함께 챙길게요.", "오늘 수업에 오지 못했어요. 다음 시간에 보충할게요."],
     // 선생님 한마디를 비워 둔 날, 라이팅을 미완료로 체크했을 때 들어가는 문장 (관리 → 쿠션 멘트에서 고칠 수 있어요)
     wnone: [
-      "라이팅 시간이 부족했어요. 다음 시간에는 조금 더 집중해서 쓸 수 있도록 돕겠습니다.",
       "라이팅을 열심히 시작했지만 시간 안에 다 마무리하지는 못했어요. 다음 시간에 이어서 완성할 수 있도록 돕겠습니다.",
       "생각을 글로 옮기는 데 시간이 조금 걸렸어요. 다음 시간에는 끝까지 완성할 수 있도록 함께 연습하겠습니다.",
     ],
@@ -326,6 +325,8 @@ async function getConf(env, k) { const r = await one(env, "SELECT v FROM config 
 const setConf = (env, k, v) => run(env, "INSERT INTO config (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, v);
 async function settings(env) {
   let s = {}; try { s = JSON.parse((await getConf(env, "settings")) || "{}") || {}; } catch {}
+  // 라이팅 미완료 문장 첫 버전(3개)을 그대로 저장해 둔 경우 지금 기본(2개)으로 맞춰요
+  if (s.phr && Array.isArray(s.phr.wnone) && s.phr.wnone.length === 3 && s.phr.wnone[0].startsWith("라이팅 시간이 부족했어요") && s.phr.wnone.slice(1).join() === DEFAULTS.phr.wnone.join()) s.phr.wnone = DEFAULTS.phr.wnone;
   return { ...DEFAULTS, ...s, tpl: { ...DEFAULTS.tpl, ...(s.tpl || {}) }, atpl: { ...DEFAULTS.atpl, ...(s.atpl || {}) }, phr: { ...DEFAULTS.phr, ...(s.phr || {}) } };
 }
 
