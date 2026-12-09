@@ -85,6 +85,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--ink)!important}
 .note{margin-top:8px}
 .mini{font-size:13px;color:var(--ink2);margin:0 0 8px}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px}
+.pager{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:10px}.pager .btn{min-width:34px}
 /* 오늘 온 학생 고르기 */
 .pick{background:var(--paper);border-radius:12px;padding:10px 12px;margin:8px 0 4px}
 .pickhd{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.pickhd small{color:var(--mute)}.pickhd label{margin-left:auto;font-size:13px;color:var(--ink2);display:flex;gap:5px;align-items:center}
@@ -280,7 +281,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.50 퇴원 처리";
+const APP_VER = "v11.51 학생 목록 10명씩";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -1519,7 +1520,7 @@ async function renderManage() {
       ${dir ? `<button class="btn" style="margin-top:10px" data-ec="">+ 반 추가</button>` : ""}</div>
     <div class="sec"><h3>학생</h3><p class="sub">${dir ? "엑셀·PDF를 올리거나 엑셀에서 복사해 붙여 넣으면 한 번에 등록돼요. 같은 이름이 있으면 번호와 반만 바꿔요." : "내 반 학생들이에요."}</p>
       ${dir ? `<div class="bar"><button class="btn dark" id="imp">엑셀 / PDF / 붙여넣기로 등록</button><button class="btn" data-es="">+ 한 명 추가</button><button class="btn" id="bulk" disabled>선택한 학생 한 번에 바꾸기</button><input type="search" id="sq" placeholder="이름·반 검색 (반 이름으로 찾고 모두 고르기)" style="flex:1;min-width:120px;border:1.5px solid var(--line);border-radius:10px;padding:7px 10px"></div>` : ""}
-      <table><thead><tr>${dir ? '<th style="width:28px"><input type="checkbox" id="ball" title="보이는 학생 모두 고르기"></th>' : ""}<th>이름</th><th>반</th><th>학부모 번호</th><th>개별 진도</th>${dir ? "<th></th>" : ""}</tr></thead><tbody id="stb">${D.students.map((s) => `<tr data-n="${esc(s.name)} ${esc(cName(s.cls))}">${dir ? `<td><input type="checkbox" data-pick="${s.id}"></td>` : ""}<td><b>${esc(s.name)}</b></td><td>${esc(cName(s.cls))}${s.days ? `<br><small style="color:var(--mute)">${s.days.split(",").map((d) => DOW[d]).join("")}</small>` : ""}</td><td>${s.phone ? esc(dir ? s.phone.replace(/^(\d{3})(\d+)(\d{4})$/, "$1-$2-$3") : s.phone) : '<span class="tag warn">없음</span>'}</td><td style="font-size:13px">${s.rot ? esc(s.rot.split(",").map(curName).join(" → ")) : s.cur ? `${esc(curName(s.cur))} ${s.start}차시부터` : ""}</td>${dir ? `<td style="text-align:right"><button class="btn sm" data-es="${s.id}">수정</button></td>` : ""}</tr>`).join("") || `<tr><td colspan="5" style="color:var(--mute)">아직 학생이 없어요.</td></tr>`}</tbody></table></div>
+      <table><thead><tr>${dir ? '<th style="width:28px"><input type="checkbox" id="ball" title="검색된 학생 모두 고르기 (다른 쪽 포함)"></th>' : ""}<th>이름</th><th>반</th><th>학부모 번호</th><th>개별 진도</th>${dir ? "<th></th>" : ""}</tr></thead><tbody id="stb">${D.students.map((s) => `<tr data-n="${esc(s.name)} ${esc(cName(s.cls))}">${dir ? `<td><input type="checkbox" data-pick="${s.id}"></td>` : ""}<td><b>${esc(s.name)}</b></td><td>${esc(cName(s.cls))}${s.days ? `<br><small style="color:var(--mute)">${s.days.split(",").map((d) => DOW[d]).join("")}</small>` : ""}</td><td>${s.phone ? esc(dir ? s.phone.replace(/^(\d{3})(\d+)(\d{4})$/, "$1-$2-$3") : s.phone) : '<span class="tag warn">없음</span>'}</td><td style="font-size:13px">${s.rot ? esc(s.rot.split(",").map(curName).join(" → ")) : s.cur ? `${esc(curName(s.cur))} ${s.start}차시부터` : ""}</td>${dir ? `<td style="text-align:right"><button class="btn sm" data-es="${s.id}">수정</button></td>` : ""}</tr>`).join("") || `<tr><td colspan="5" style="color:var(--mute)">아직 학생이 없어요.</td></tr>`}</tbody></table><div class="pager" id="spg"></div></div>
     ${dir ? `<div class="sec"><h3>진도표</h3><p class="sub">과정(중등·초등 리딩·초등 파닉스 등)별로 나눠 관리해요. 엑셀에서 표를 복사해 붙여 넣으면 돼요.</p>
       <div class="seg" id="mtabs" style="margin-bottom:10px;flex-wrap:wrap">${["", ...courses()].map((co) => `<button data-mco="${esc(co)}" class="${(S.mcourse || "") === co ? "on" : ""}">${esc(co || "전체")} ${co ? D.curricula.filter((x) => x.course === co).length : D.curricula.length}</button>`).join("")}</div>
       <table><thead><tr><th>진도표</th><th>과정</th><th>차시</th><th></th></tr></thead><tbody>${D.curricula.filter((c) => !S.mcourse || c.course === S.mcourse).map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.course || "-")}</td><td>${c.n}개</td><td style="text-align:right"><button class="btn sm" data-eu="${c.id}">열기·수정</button></td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--mute)">이 과정에 진도표가 없어요.</td></tr>`}</tbody></table>
@@ -1628,7 +1629,7 @@ function bindManage() {
   const bulkBtn = $("#bulk"), syncBulk = () => { if (bulkBtn) { const n = picked().length; bulkBtn.disabled = !n; bulkBtn.textContent = n ? `선택한 ${n}명 한 번에 바꾸기` : "선택한 학생 한 번에 바꾸기"; } };
   $$("[data-pick]").forEach((x) => (x.onchange = syncBulk));
   const ball = $("#ball");
-  if (ball) ball.onchange = () => { $$("#stb tr").forEach((tr) => { const x = $("[data-pick]", tr); if (x && !tr.hidden) x.checked = ball.checked; }); syncBulk(); };
+  if (ball) ball.onchange = () => { $$("#stb tr").forEach((tr) => { const x = $("[data-pick]", tr); if (x && tr.dataset.match !== "0") x.checked = ball.checked; }); syncBulk(); };
   if (bulkBtn) bulkBtn.onclick = () => bulkStudents(picked());
   $$("[data-eu]").forEach((b) => (b.onclick = () => editCur(b.dataset.eu)));
   $$("[data-mco]").forEach((b) => (b.onclick = () => { S.mcourse = b.dataset.mco; renderManage(); }));
@@ -1645,7 +1646,21 @@ function bindManage() {
   if (crs) crs.onclick = async () => {
     try { const r = await api("/api/settings", { ...D.settings, courses: $("#crs").value.split(",").map((x) => x.trim()).filter(Boolean) }); S.settings = r.settings; toast("과정 목록을 저장했어요"); renderManage(); } catch (e) { toast(e.message); }
   };
-  const sq = $("#sq"); if (sq) sq.oninput = () => $$("#stb tr").forEach((tr) => (tr.hidden = !!sq.value && !(tr.dataset.n || "").includes(sq.value.trim())));
+  // 학생 목록: 한 쪽에 10명씩, 검색하면 맞는 학생 안에서 쪽 나누기
+  const PER = 10, pg = () => {
+    const q = (($("#sq") || {}).value || "").trim(), rows = $$("#stb tr");
+    const hit = rows.filter((tr) => { const m = !q || (tr.dataset.n || "").includes(q); tr.dataset.match = m ? "1" : "0"; return m; });
+    const pages = Math.max(1, Math.ceil(hit.length / PER)); S.spage = Math.min(Math.max(1, S.spage || 1), pages);
+    rows.forEach((tr) => (tr.hidden = true)); hit.slice((S.spage - 1) * PER, S.spage * PER).forEach((tr) => (tr.hidden = false));
+    const el = $("#spg"); if (!el) return;
+    const btn = (n, l, on) => `<button type="button" class="btn sm${on ? " dark" : ""}" data-spg="${n}" ${n < 1 || n > pages ? "disabled" : ""}>${l}</button>`;
+    const nums = []; for (let n = Math.max(1, S.spage - 2); n <= Math.min(pages, S.spage + 2); n++) nums.push(btn(n, n, n === S.spage));
+    el.innerHTML = hit.length > PER ? `${btn(1, "≪")}${btn(S.spage - 1, "‹ 이전")}${nums.join("")}${btn(S.spage + 1, "다음 ›")}${btn(pages, "≫")}<span style="font-size:13px;color:var(--mute)">${q ? "검색 " : "총 "}${hit.length}명 · ${S.spage}/${pages}쪽</span>`
+      : `<span style="font-size:13px;color:var(--mute)">${q ? "검색 " : "총 "}${hit.length}명</span>`;
+    $$("[data-spg]", el).forEach((b) => (b.onclick = () => { S.spage = +b.dataset.spg; pg(); }));
+  };
+  const sq = $("#sq"); if (sq) sq.oninput = () => { S.spage = 1; pg(); };
+  pg();
   const imp = $("#imp"); if (imp) imp.onclick = importStudents;
   const ss = $("#ssave");
   if (ss) ss.onclick = async () => {
