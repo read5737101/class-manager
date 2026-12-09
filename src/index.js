@@ -1040,12 +1040,12 @@ async function setAttend(env, me, st, c, date, att, holdIn) {
 async function myClasses(env, me) {
   return me.role === "director"
     ? all(env, "SELECT * FROM classes ORDER BY sort, name")
-    : all(env, "SELECT * FROM classes WHERE teacher=? ORDER BY sort, name", me.id);
+    : all(env, "SELECT * FROM classes WHERE teacher=? OR teacher IS NULL OR teacher='' ORDER BY sort, name", me.id);
 }
 async function canClass(env, me, cid) {
   if (me.role === "director") return true;
   const c = await one(env, "SELECT teacher FROM classes WHERE id=?", cid);
-  return !!(c && c.teacher === me.id);
+  return !!(c && (c.teacher === me.id || !c.teacher)); // 담당 선생님을 비워 둔 반은 모든 선생님이 함께 써요
 }
 const director = (me) => { if (me.role !== "director") throw new HttpError(403, "원장님만 할 수 있어요."); };
 
@@ -1057,7 +1057,9 @@ async function api(req, env, path) {
 
   if (path === "/api/auth/state") {
     // 로그인은 이름 구분 없이 하나의 비밀번호(기본 0000)로 통일
-    return json({ setup: !!(await getConf(env, "dpw")), people: [{ id: "director", name: "원장" }] });
+    // 원장 + 비밀번호를 정한 선생님 (선생님이 없으면 로그인 화면에 이름 버튼이 안 보여요)
+    const ts = await all(env, "SELECT id, name, room FROM teachers WHERE pw IS NOT NULL ORDER BY sort, name");
+    return json({ setup: !!(await getConf(env, "dpw")), people: [{ id: "director", name: "원장" }, ...ts] });
   }
   if (path === "/api/auth/setup" && M === "POST") {
     if (await getConf(env, "dpw")) return fail(409, "이미 원장 비밀번호가 있어요.");
@@ -1071,7 +1073,15 @@ async function api(req, env, path) {
     return json({ token: await makeToken(env, "director", "1") });
   }
   if (path === "/api/auth/login" && M === "POST") {
-    const b = await body(), who = "director";
+    const b = await body(), who = String(b.who || "director");
+    if (who !== "director") {
+      // 선생님 로그인: 관리 → 선생님에서 원장님이 정해 준 비밀번호
+      if (await limited(env, "login:" + who)) return fail(429, "비밀번호를 여러 번 틀렸어요. 30분 뒤에 다시 해 주세요.");
+      const t = await one(env, "SELECT id, pw, ver FROM teachers WHERE id=?", who);
+      if (!t || !t.pw || !(await pwOk(String(b.password || "").trim(), t.pw))) { await bump(env, "login:" + who); return fail(401, "비밀번호가 맞지 않아요."); }
+      await run(env, "DELETE FROM fails WHERE k=?", "login:" + who);
+      return json({ token: await makeToken(env, t.id, String(t.ver)) });
+    }
     if (await limited(env, "login:" + who)) return fail(429, "비밀번호를 여러 번 틀렸어요. 30분 뒤에 다시 해 주세요.");
     let ok = false, ver = null;
     // 원장 비밀번호: 앱에서 정한 비밀번호(처음 설정·관리 탭에서 바꾼 것) 또는 Cloudflare의 ADMIN_PASSWORD.
@@ -1495,7 +1505,7 @@ async function api(req, env, path) {
   if (path === "/api/msgs/compose" && M === "POST") {
     const b = await body();
     if (!isDate(b.date) || !SUBJECT[b.kind]) bad("요청을 확인해 주세요.");
-    const only = me.role === "director" ? null : new Set((await all(env, "SELECT st.id FROM students st JOIN classes c ON c.id=st.cls WHERE c.teacher=?", me.id)).map((x) => x.id));
+    const only = me.role === "director" ? null : new Set((await all(env, "SELECT st.id FROM students st JOIN classes c ON c.id=st.cls WHERE c.teacher=? OR c.teacher IS NULL OR c.teacher=''", me.id)).map((x) => x.id));
     if ((b.kind === "weekly" || b.kind === "monthly") && b.from !== undefined) {
       if (!isDate(b.from) || !isDate(b.to) || b.from > b.to) bad("기간을 확인해 주세요.");
       if (addDays(b.from, 92) < b.to) bad("기간은 3개월까지만 고를 수 있어요.");
@@ -1542,7 +1552,7 @@ async function api(req, env, path) {
     const b = await body();
     if (!isDate(b.date) || !SUBJECT[b.kind]) bad("요청을 확인해 주세요.");
     let ids = null;
-    if (me.role !== "director") ids = new Set((await all(env, "SELECT m.id FROM msgs m JOIN students st ON st.id=m.sid JOIN classes c ON c.id=st.cls WHERE c.teacher=? AND m.kind=? AND m.date=?", me.id, b.kind, b.date)).map((x) => x.id));
+    if (me.role !== "director") ids = new Set((await all(env, "SELECT m.id FROM msgs m JOIN students st ON st.id=m.sid JOIN classes c ON c.id=st.cls WHERE (c.teacher=? OR c.teacher IS NULL OR c.teacher='') AND m.kind=? AND m.date=?", me.id, b.kind, b.date)).map((x) => x.id));
     if (Array.isArray(b.ids)) { const want = new Set(b.ids.map(String)); ids = new Set([...(ids || want)].filter((x) => want.has(x))); }
     return json(await sendDrafts(env, b.kind, b.date, ids));
   }
@@ -1607,7 +1617,7 @@ async function api(req, env, path) {
       classes: await all(env, "SELECT * FROM classes ORDER BY sort, name"),
       students: me.role === "director"
         ? await all(env, "SELECT * FROM students WHERE active=1 ORDER BY name")
-        : (await all(env, "SELECT st.* FROM students st JOIN classes c ON c.id=st.cls WHERE st.active=1 AND c.teacher=? ORDER BY st.name", me.id)).map((s) => ({ ...s, phone: s.phone ? s.phone.replace(/^(\d{3})(\d+)(\d{4})$/, "$1-****-$3") : "" })),
+        : (await all(env, "SELECT st.* FROM students st JOIN classes c ON c.id=st.cls WHERE st.active=1 AND (c.teacher=? OR c.teacher IS NULL OR c.teacher='') ORDER BY st.name", me.id)).map((s) => ({ ...s, phone: s.phone ? s.phone.replace(/^(\d{3})(\d+)(\d{4})$/, "$1-****-$3") : "" })),
       curricula: await all(env, "SELECT c.id, c.name, c.course, (SELECT COUNT(*) FROM lessons l WHERE l.cur=c.id) AS n FROM curricula c ORDER BY c.name"),
       settings: await settings(env), sms: smsStatus(env), defaults: DEFAULTS,
     });
