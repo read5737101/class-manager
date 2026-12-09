@@ -179,7 +179,7 @@ function curOptions(list, val, empty, onlyCourse) {
 }
 const ATA = [["daily", "일간 리포트"], ["missing", "미제출 알림"], ["warn", "누적 알림"], ["wwarn", "라이팅 알림"], ["weekly", "주간 리포트"], ["monthly", "월간 리포트"], ["att_in", "등원 알림"], ["att_late", "지각 알림"], ["att_out", "결석·미도착 알림"]];
 // #{변수} names the app can fill (same list as the server, plus common aliases)
-const ATA_KNOWN = ["학원", "학생명", "반", "날짜", "출석", "오늘할일", "숙제", "다음수업", "지난숙제내용", "지난숙제결과", "선생님한마디", "인사", "마무리", "출석멘트", "숙제멘트", "주간멘트", "기간", "출석요약", "숙제완료율", "진도", "코멘트", "누적횟수", "누적날짜", "기준수업", "라이팅", "라이팅완성", "수업시간", "현재시각",
+const ATA_KNOWN = ["학원", "학생명", "반", "날짜", "출석", "오늘할일", "숙제", "다음수업", "지난숙제내용", "지난숙제결과", "선생님한마디", "인사", "마무리", "출석멘트", "숙제멘트", "주간멘트", "기간", "출석요약", "숙제완료율", "진도", "코멘트", "누적횟수", "누적날짜", "기준수업", "라이팅", "라이팅완성", "학원연락처", "학원전화", "학원전화번호", "학원번호", "연락처", "전화번호", "문의", "문의전화", "대표번호", "수업시간", "현재시각",
   "이름", "학생", "학생이름", "원생명", "자녀명", "학원명", "학원이름", "수업내용", "오늘수업", "배운내용", "진도내용", "오늘배운내용", "과제", "오늘숙제", "다음수업내용", "숙제결과", "숙제확인", "한마디", "선생님코멘트", "출결", "출석여부", "일자", "수업일", "시간", "도착시간", "반이름", "클래스", "횟수", "미제출횟수", "사진링크", "사진주소", "사진", "사진보기", "링크", "사진url", "학습내용", "수업진도", "오늘진도", "오늘의수업진도", "학습", "오늘학습내용", "수업활동", "전달사항", "선생님전달사항", "특이사항", "숙제안내", "숙제내용", "사진코드"];
 function ataCheck(body) {
   const names = [...String(body || "").matchAll(/#\{([^{}]+)\}/g)].map((m) => m[1]);
@@ -280,7 +280,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.39 라이팅 누적 알림";
+const APP_VER = "v11.40 학원 연락처";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -1489,6 +1489,7 @@ async function renderManage() {
     <div class="sec"><h3>학부모 메시지 설정</h3>
       <div class="grid">
         <div class="f"><label>학원 이름 (메시지 첫 줄)</label><input id="s_ac" value="${esc(D.settings.academy)}"></div>
+        <div class="f"><label>학원 연락처</label><input id="s_aph" type="tel" value="${esc(D.settings.academyPhone || "")}" placeholder="예: 02-123-4567"><small>메시지의 {학원 연락처}, 알림톡의 #{학원연락처} 칸에 들어가요.</small></div>
         <div class="f"><label>자동 발송</label><select id="s_auto"><option value="1" ${D.settings.autoSend ? "selected" : ""}>켜기</option><option value="0" ${D.settings.autoSend ? "" : "selected"}>끄기 (직접 보내기만)</option></select></div>
         <div class="f"><label>미리보기 만드는 시간</label><input type="time" id="s_ct" value="${D.settings.composeTime}"></div>
         <div class="f"><label>자동 발송 시간</label><input type="time" id="s_st" value="${D.settings.sendTime}"><small>미리보기 시간과 발송 시간 사이에 선생님이 확인·수정해요.</small></div>
@@ -1514,7 +1515,7 @@ async function renderManage() {
       <p class="sub" style="margin-top:6px">넣을 수 있는 칸: {학원} {학생명} {반} {수업 시간} {현재 시각} {날짜}</p></div>
       <h3 style="margin:18px 0 4px;font-size:16px">메시지 문구</h3>
       ${Object.entries(KIND).map(([k, v]) => `<div class="f" style="margin-top:12px"><label style="display:flex;align-items:center;gap:8px">${v} 메시지 문구 <button type="button" class="btn sm" data-deft="${k}">추천 문구로 바꾸기</button></label><textarea id="s_t_${k}" class="paste" style="font-family:inherit;font-size:14px;min-height:170px">${esc(D.settings.tpl[k])}</textarea></div>`).join("")}
-      <p class="sub" style="margin-top:6px">넣을 수 있는 칸: 일간·미제출 {라이팅} {학원} {학생명} {반} {날짜} {출석} {오늘 할 일} {학습 내용} {숙제} {다음 수업} {지난 숙제 내용} {지난 숙제 결과} {선생님 한마디} · 사진 {사진 링크} {사진 주소} · 누적 {누적 횟수} {누적 날짜} · 주간/월간 {기간} {출석 요약} {숙제 완료율} {진도} {코멘트} · 쿠션 멘트 {인사} {출석 멘트} {숙제 멘트} {주간 멘트} {마무리}. 내용이 빈 줄은 자동으로 빠져요.</p>
+      <p class="sub" style="margin-top:6px">넣을 수 있는 칸: 모든 메시지 {학원 연락처} · 일간·미제출 {라이팅} {학원} {학생명} {반} {날짜} {출석} {오늘 할 일} {학습 내용} {숙제} {다음 수업} {지난 숙제 내용} {지난 숙제 결과} {선생님 한마디} · 사진 {사진 링크} {사진 주소} · 누적 {누적 횟수} {누적 날짜} · 주간/월간 {기간} {출석 요약} {숙제 완료율} {진도} {코멘트} · 쿠션 멘트 {인사} {출석 멘트} {숙제 멘트} {주간 멘트} {마무리}. 내용이 빈 줄은 자동으로 빠져요.</p>
       <h3 style="margin:18px 0 4px;font-size:16px">쿠션 멘트 (상황별로 하나씩 골라 들어가요)</h3>
       <p class="sub">한 줄에 한 문장씩 써 주세요. 학생·날짜마다 다른 문장이 골라져서 매일 똑같지 않아요. {학생명} {학원}을 넣을 수 있어요.</p>
       <div class="grid">${PHR.map(([k, l]) => `<div class="f" ${k === "late" || k === "out" ? "hidden" : ""}><label>${l}</label><textarea id="s_p_${k}" class="paste" style="font-family:inherit;font-size:13px;min-height:96px">${esc((D.settings.phr[k] || []).join("\n"))}</textarea></div>`).join("")}</div>
@@ -1612,7 +1613,7 @@ function bindManage() {
     const ataLike = Object.entries(KIND).filter(([k]) => /#\{[^{}]+\}/.test($("#s_t_" + k).value)).map(([, v]) => v);
     if (ataLike.length && !confirm(`${ataLike.join(", ")} 메시지 문구에 #{…} 칸이 있어요.\n#{…}는 알림톡 템플릿 형식이라 여기서는 채워지지 않아요.\n알림톡 템플릿은 아래 "발송 방식" 칸에 넣어 주세요.\n\n그래도 이대로 저장할까요?`)) return;
     try {
-      const r = await api("/api/settings", { retryFailed: $("#s_rt") ? $("#s_rt").value === "1" : undefined, evalMsg: $("#s_ev") ? $("#s_ev").value === "1" : undefined, academy: $("#s_ac").value, autoSend: $("#s_auto").value === "1", composeTime: $("#s_ct").value, sendTime: $("#s_st").value, weekly: wk !== "off", weeklyDay: wk === "off" ? D.settings.weeklyDay : +wk, weeklyAuto: $("#s_wa").value === "1", monthlyAuto: $("#s_ma2").value === "1", weeklySkipDay: $("#s_wk2").value === "1", monthly: $("#s_mo").value === "1", notifyIn: $("#s_n_in").value === "1", notifyLate: $("#s_n_late").value === "1", notifyOut: $("#s_n_out").value === "1", phr: Object.fromEntries(PHR.map(([k]) => [k, $("#s_p_" + k).value.split("\n").map((x) => x.trim()).filter(Boolean)])), atpl: { in: $("#s_a_in").value, late: $("#s_a_late").value, out: $("#s_a_out").value }, missingAuto: $("#s_ma").value === "1", warnOn: $("#s_wo").value === "1", warnCount: +$("#s_wc").value, warnPart: $("#s_wp").value === "1", wwOn: $("#s_wwo").value === "1", wwWindow: +$("#s_wwn").value, wwCount: +$("#s_wwc").value, missingPart: $("#s_mp").value === "1", tpl: Object.fromEntries(Object.keys(KIND).map((k) => [k, $("#s_t_" + k).value])) });
+      const r = await api("/api/settings", { retryFailed: $("#s_rt") ? $("#s_rt").value === "1" : undefined, evalMsg: $("#s_ev") ? $("#s_ev").value === "1" : undefined, academy: $("#s_ac").value, academyPhone: $("#s_aph") ? $("#s_aph").value : undefined, autoSend: $("#s_auto").value === "1", composeTime: $("#s_ct").value, sendTime: $("#s_st").value, weekly: wk !== "off", weeklyDay: wk === "off" ? D.settings.weeklyDay : +wk, weeklyAuto: $("#s_wa").value === "1", monthlyAuto: $("#s_ma2").value === "1", weeklySkipDay: $("#s_wk2").value === "1", monthly: $("#s_mo").value === "1", notifyIn: $("#s_n_in").value === "1", notifyLate: $("#s_n_late").value === "1", notifyOut: $("#s_n_out").value === "1", phr: Object.fromEntries(PHR.map(([k]) => [k, $("#s_p_" + k).value.split("\n").map((x) => x.trim()).filter(Boolean)])), atpl: { in: $("#s_a_in").value, late: $("#s_a_late").value, out: $("#s_a_out").value }, missingAuto: $("#s_ma").value === "1", warnOn: $("#s_wo").value === "1", warnCount: +$("#s_wc").value, warnPart: $("#s_wp").value === "1", wwOn: $("#s_wwo").value === "1", wwWindow: +$("#s_wwn").value, wwCount: +$("#s_wwc").value, missingPart: $("#s_mp").value === "1", tpl: Object.fromEntries(Object.keys(KIND).map((k) => [k, $("#s_t_" + k).value])) });
       S.settings = r.settings; toast("저장했어요");
     } catch (e) { toast(e.message); }
   };

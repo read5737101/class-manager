@@ -30,6 +30,7 @@ const dLabel = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8)}일(${"일월화수목
 /* ---------- defaults ---------- */
 const DEFAULTS = {
   academy: "우리 학원",
+  academyPhone: "", // 메시지·알림톡의 {학원 연락처}
   courses: ["중등", "초등 리딩", "초등 파닉스"],
   hwPresets: ["워크북", "단어 암기", "단어 시험 준비", "리딩 녹음", "원서 읽기 + 녹음", "문법 문제", "오답 정리", "숙제 없음"],
   composeTime: "20:00",
@@ -625,7 +626,7 @@ const ALIAS = {
   "시간": "현재시각", "도착시간": "현재시각", "반이름": "반", "클래스": "반", "횟수": "누적횟수", "미제출횟수": "누적횟수", "사진": "사진링크", "사진보기": "사진링크", "링크": "사진주소", "사진url": "사진주소",
   "오늘진도": "수업진도", "오늘의수업진도": "수업진도", "학습": "학습내용", "오늘학습내용": "학습내용", "수업활동": "학습내용",
   "오늘학습": "수업진도", "학습성취": "선생님한마디", "다음학습": "다음수업",
-  "전달사항": "선생님한마디", "선생님전달사항": "선생님한마디", "특이사항": "선생님한마디", "숙제안내": "숙제", "숙제내용": "숙제",
+  "학원전화": "학원연락처", "학원전화번호": "학원연락처", "학원번호": "학원연락처", "연락처": "학원연락처", "전화번호": "학원연락처", "문의": "학원연락처", "문의전화": "학원연락처", "대표번호": "학원연락처", "전달사항": "선생님한마디", "선생님전달사항": "선생님한마디", "특이사항": "선생님한마디", "숙제안내": "숙제", "숙제내용": "숙제",
 };
 const nk = (k) => String(k).replace(/\s/g, "");
 function ataValue(name, map) {
@@ -686,6 +687,7 @@ function cushionLine(kind, map, body) {
   return l.filter((x) => x && String(x).trim()).join(" ");
 }
 function out(s, kind, map, tpl) {
+  map = { "학원 연락처": s.academyPhone || "", ...map }; // 모든 메시지에서 쓸 수 있어요
   const a = ataFor(s, kind, s._style);
   if (a && a.id && a.body) {
     const r = ataBuild(a.body, map, a.btn);
@@ -1556,7 +1558,7 @@ async function api(req, env, path) {
       const notes = await syncAta(env, s); // if the lookup fails, still send with the saved text and report why
       const a = s.pfId && (b.ataStyle === "cushion" ? s.ata2 : s.ata) && (b.ataStyle === "cushion" ? s.ata2 : s.ata)[b.ataKind];
       if (!a || !a.id || !a.body) return json({ ok: false, msg: "이 메시지의 알림톡 템플릿 ID와 내용을 먼저 저장해 주세요." });
-      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": "완료", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
+      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": "완료", "학원 연락처": s.academyPhone || "", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
       const r = ataBuild(a.body, sample, a.btn);
       const sent = await sendOne(env, b.phone, r.text, s.academy, { pfId: s.pfId, templateId: a.id, variables: r.vars });
       return json({ ...sent, vars: r.vars, notes, msg: sent.ok ? undefined : sent.msg + (notes.length ? " / 템플릿 가져오기: " + notes.join(" / ") : "") });
@@ -1810,7 +1812,7 @@ async function api(req, env, path) {
       baseUrl: s.baseUrl,
       hwPresets: Array.isArray(b.hwPresets) ? b.hwPresets.map((x) => clip(x, 40)).filter(Boolean).slice(0, 30) : s.hwPresets,
       courses: Array.isArray(b.courses) ? [...new Set(b.courses.map((x) => clip(x, 30)).filter(Boolean))].slice(0, 12) : s.courses,
-      academy: clip(b.academy, 30) || s.academy, composeTime: time(b.composeTime, s.composeTime), sendTime: time(b.sendTime, s.sendTime),
+      academy: clip(b.academy, 30) || s.academy, academyPhone: b.academyPhone === undefined ? s.academyPhone || "" : clip(b.academyPhone, 30), composeTime: time(b.composeTime, s.composeTime), sendTime: time(b.sendTime, s.sendTime),
       notifyIn: !!b.notifyIn, notifyLate: !!b.notifyLate, notifyOut: !!b.notifyOut, atpl: { ...s.atpl },
       autoSend: !!b.autoSend, warnOn: !!b.warnOn, warnPart: !!b.warnPart, warnCount: Math.min(30, Math.max(2, Math.round(Number(b.warnCount) || 5))), wwOn: b.wwOn === undefined ? s.wwOn !== false : !!b.wwOn, wwCount: Math.min(30, Math.max(1, Math.round(Number(b.wwCount ?? s.wwCount) || 5))), wwWindow: Math.min(60, Math.max(2, Math.round(Number(b.wwWindow ?? s.wwWindow) || 12))), missingAuto: !!b.missingAuto, missingPart: !!b.missingPart, weekly: !!b.weekly, monthlyAuto: b.monthlyAuto === undefined ? !!s.monthlyAuto : !!b.monthlyAuto, weeklyAuto: b.weeklyAuto === undefined ? !!s.weeklyAuto : !!b.weeklyAuto, weeklySkipDay: b.weeklySkipDay === undefined ? s.weeklySkipDay !== false : !!b.weeklySkipDay, monthly: !!b.monthly, evalMsg: b.evalMsg === undefined ? s.evalMsg !== false : !!b.evalMsg, retryFailed: b.retryFailed === undefined ? s.retryFailed !== false : !!b.retryFailed, weeklyDay: Math.min(6, Math.max(0, Number(b.weeklyDay) || 5)), tpl: { ...s.tpl },
     };
