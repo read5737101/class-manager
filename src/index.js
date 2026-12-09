@@ -186,7 +186,9 @@ const GB_SCHEMA = { name: "goodbye", schema: { type: "object", properties: {
 function gbClean(d) {
   const t = (v, n = 1000) => clip(typeof v === "string" ? v : "", n);
   const en = Object.fromEntries(GB_AREAS);
-  const areas = (Array.isArray(d && d.areas) ? d.areas : []).map((a) => { const title = GB_RENAME[t(a && a.title, 20)] || t(a && a.title, 20); return { title, en: en[title] || GB_RENAME[t(a && a.en, 20)] || t(a && a.en, 20), text: t(a && a.text) }; }).filter((a) => a.title && a.text).slice(0, 6);
+  const areas = (Array.isArray(d && d.areas) ? d.areas : []).map((a) => { const title = GB_RENAME[t(a && a.title, 20)] || t(a && a.title, 20); return { title, en: en[title] || GB_RENAME[t(a && a.en, 20)] || t(a && a.en, 20), text: t(a && a.text) }; }).filter((a) => a.title && a.text)
+    // 쓰기→라이팅처럼 이름을 바꾸면 같은 영역이 두 번 나올 수 있어서 하나로 합쳐요
+    .reduce((o, a) => { const x = o.find((y) => y.title === a.title); if (x) { if (!x.text.includes(a.text)) x.text += "\n" + a.text; } else o.push(a); return o; }, []).slice(0, 6);
   const steps = (Array.isArray(d && d.steps) ? d.steps : []).map((x) => t(typeof x === "string" ? x : x && (x.text || x.step))).filter(Boolean).slice(0, 5);
   return { overview: t(d && d.overview), areas, achievement: t(d && d.achievement), steps, closing: t(d && d.closing) };
 }
