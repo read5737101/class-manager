@@ -1651,7 +1651,7 @@ async function api(req, env, path) {
     if (!days.length) bad("수업 요일을 하나 이상 골라 주세요.");
     const rot = (Array.isArray(b.rot) ? b.rot : []).map(String).filter(Boolean).slice(0, 8);
     const cur0 = rot[0] || b.cur || null;
-    const vals = [name, b.kind === "private" ? "private" : "group", [...new Set(days)].sort().join(","), clip(b.time, 10), b.teacher || null, cur0, Math.max(1, Number(b.start) || 1), clip(b.course, 30) || null, rot.length > 1 ? rot.join(",") : null];
+    const vals = [name, b.kind === "group" ? "group" : "private", [...new Set(days)].sort().join(","), clip(b.time, 10), b.teacher || null, cur0, Math.max(1, Number(b.start) || 1), clip(b.course, 30) || null, rot.length > 1 ? rot.join(",") : null];
     if (b.id) await run(env, "UPDATE classes SET name=?, kind=?, days=?, time=?, teacher=?, cur=?, start=?, course=?, rot=? WHERE id=?", ...vals, b.id);
     else await run(env, "INSERT INTO classes (name, kind, days, time, teacher, cur, start, course, rot, id, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?)", ...vals, rand(6), Date.now() % 100000);
     return json({ ok: true });

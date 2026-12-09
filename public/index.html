@@ -279,7 +279,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.37 엑셀로 하루 기록 불러오기";
+const APP_VER = "v11.38 개별수업 기본";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -1686,7 +1686,7 @@ function fillRot(id, course) {
 const readRot = (id) => $$(`#${id} select`).map((x) => x.value).filter(Boolean);
 function editClass(c) {
   const D = S.setup, days = c ? c.days.split(",") : ["1", "2", "3", "4", "5"];
-  modal(`<h3>${c ? "반 수정" : "반 추가"}</h3><div class="grid">${field("c_n", "반 이름", c && c.name)}${sel("c_k", "수업 종류", [["group", "그룹수업 (반 전체 같은 진도)"], ["private", "개별수업 (학생마다 진도)"]], c ? c.kind : "group")}
+  modal(`<h3>${c ? "반 수정" : "반 추가"}</h3><div class="grid">${field("c_n", "반 이름", c && c.name)}${sel("c_k", "수업 종류", [["private", "개별수업 (학생마다 진도)"], ["group", "그룹수업 (반 전체 같은 진도)"]], c ? c.kind : "private")}
     ${field("c_t", "시간", c && c.time, 'placeholder="예: 16:00"')}${sel("c_te", "담당 선생님", [["", "미배정"], ...D.teachers.map((t) => [t.id, t.name + (t.room ? " · " + t.room : "")])], c && c.teacher)}
     ${sel("c_co", "과정", [["", "과정 없음"], ...courses().map((x) => [x, x])], c ? c.course : S.course || "")}${field("c_s", "시작 차시 (첫 수업 기준)", c ? c.start : 1, 'type="number" min="1"')}</div>
     <div class="f" style="margin-top:10px"><label>수업 요일</label><div class="days">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" value="${d}" ${days.includes(String(d)) ? "checked" : ""}><span>${DOW[d]}</span></label>`).join("")}</div>
