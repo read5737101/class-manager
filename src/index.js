@@ -1773,10 +1773,12 @@ async function api(req, env, path) {
     for (const x of list) {
       const k = String(x.cls || "").replace(/\s+/g, ""); if (!k || byName.has(k)) continue;
       const ds = [...new Set(list.filter((y) => String(y.cls || "").replace(/\s+/g, "") === k).flatMap((y) => (parseDays(y.days) || "").split(",").filter(Boolean)))].sort().join(",") || "1,2,3,4,5";
-      const id = rand(6); await run(env, "INSERT INTO classes (id, name, kind, days, sort) VALUES (?,?,?,?,?)", id, clip(String(x.cls).trim(), 30), "group", ds, Date.now() % 100000);
+      const id = rand(6); await run(env, "INSERT INTO classes (id, name, kind, days, sort) VALUES (?,?,?,?,?)", id, clip(String(x.cls).trim(), 30), "private", ds, Date.now() % 100000);
       byName.set(k, id); madeCls++;
     }
     const existing = await all(env, "SELECT id, name, cls, phone FROM students WHERE active=1");
+    // 반 칸을 비운 새 학생은 '클래스1'(없으면 반이 하나뿐일 때 그 반)에 넣어요
+    const defCls = byName.get("클래스1") || (byName.size === 1 ? [...byName.values()][0] : null);
     const stmts = []; let added = 0, updated = 0;
     for (const x of list) {
       const name = clip(x.name, 30); if (!name) continue;
@@ -1785,7 +1787,7 @@ async function api(req, env, path) {
       const same = existing.filter((e) => e.name === name);
       const hit = same.find((e) => phone && e.phone === phone) || (same.length === 1 ? same[0] : null);
       if (hit) { stmts.push(env.DB.prepare("UPDATE students SET phone=COALESCE(NULLIF(?,''), phone), cls=COALESCE(?, cls), days=COALESCE(?, days) WHERE id=?").bind(phone, cls, days, hit.id)); updated++; }
-      else { stmts.push(env.DB.prepare("INSERT INTO students (id, name, cls, phone, days) VALUES (?,?,?,?,?)").bind(rand(6), name, cls, phone, days)); added++; }
+      else { stmts.push(env.DB.prepare("INSERT INTO students (id, name, cls, phone, days) VALUES (?,?,?,?,?)").bind(rand(6), name, cls || defCls, phone, days)); added++; }
     }
     for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
     return json({ added, updated, madeCls });

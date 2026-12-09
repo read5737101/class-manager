@@ -280,7 +280,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.47 선생님 로그인";
+const APP_VER = "v11.48 학생 엑셀 등록 정리";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -1814,7 +1814,7 @@ function textRows(t) {
 }
 const PHONE = /01[016789][\s.\-]?\d{3,4}[\s.\-]?\d{4}/;
 const isDayCell = (c) => /^([월화수목금토일](요일)?[\s,\/·.]*)+$/.test(c);
-const HEAD = /^(이름|학생|학생명|성명|원생|원생명|학년|반|반이름|클래스|번호|연락처|휴대폰|학부모|학부모번호|비고|요일|수업요일)$/;
+const HEAD = /^(이름|학생|학생명|학생이름|성명|원생|원생명|학년|반|반이름|클래스|번호|연락처|휴대폰|학부모|학부모번호|비고|요일|수업요일)$/;
 function studentsFromRows(rows) {
   const cls = S.setup.classes.map((c) => c.name.replace(/\s+/g, ""));
   const out = [], seen = new Set();
@@ -1829,8 +1829,9 @@ function studentsFromRows(rows) {
     const ci = H ? H.findIndex((h) => /^(반|반이름|클래스)$/.test(h)) : -1;
     let cl = cells.find((c) => cls.includes(c.replace(/\s+/g, ""))) || (ci >= 0 && cells.length === H.length ? cells[ci] : "");
     const dayCells = cells.filter(isDayCell);
-    const name = cells.find((c) => /^[가-힣]{2,5}$/.test(c) && !isDayCell(c) && c !== cl && !HEAD.test(c));
-    if (!name) continue;
+    // 이름: 한글 2~6자 + 같은 이름 구분용 숫자(김제인2)나 괄호(이바다(초3))
+    const name = cells.find((c) => /^[가-힣]{2,6}(\d{1,2}|\s?\([^)]{1,10}\))?$/.test(c) && !isDayCell(c) && c !== cl && !HEAD.test(c));
+    if (!name || /^예시/.test(name)) continue;
     if (!cl && ci >= 0) { const rest = cells.filter((c) => c !== name && !isDayCell(c) && !PHONE.test(c.replace(/(\d)\s+(?=\d)/g, "$1")) && !/^\d+$/.test(c)); if (rest.length === 1) cl = rest[0]; }
     const phone = pm ? pm[0].replace(/\D/g, "") : "";
     const k = name + phone; if (seen.has(k)) continue; seen.add(k);
