@@ -1229,7 +1229,8 @@ async function api(req, env, path) {
 
   /* ----- 엑셀로 하루 수업 기록 불러오기 -----
      한 줄 = 그날 온 학생 한 명 (출석으로 저장). 빈 칸은 이미 있는 값을 그대로 두고, 숙제 검사 "없음"은 비워요.
-     rows: [{ date, sid, today?, hw?, writing?: done|none, hwprev?: done|part|none|nohw, note? }] */
+     rows: [{ date, sid, today?, next?, hw?, writing?: done|none, hwprev?: done|part|none|nohw, note?,
+              part?/focus?: 1~3, mood?: g|o|r, hold?: ""|보강|결강|미작성, test?: {n,s,m}, skills?: {r,w,s,l: 1~5} }] */
   if (path === "/api/import/day" && M === "POST") {
     const b = await body(), rows = Array.isArray(b.rows) ? b.rows.slice(0, 1000) : [];
     if (!rows.length) bad("불러올 줄이 없어요.");
@@ -1244,25 +1245,32 @@ async function api(req, env, path) {
     // 이미 있는 기록을 날짜별로 한 번에 읽어 둬요 (줄마다 묻지 않게)
     const oldRec = new Map(), oldLog = new Map();
     for (const d of [...new Set(rows.map((r) => String(r.date || "")))].filter(isDate)) {
-      for (const x of await all(env, "SELECT sid, hwprev, note, writing FROM records WHERE date=?", d)) oldRec.set(x.sid + "|" + d, x);
-      for (const x of await all(env, "SELECT unit, today, hw FROM lessonlog WHERE date=? AND unit LIKE 's:%'", d)) oldLog.set(x.unit + "|" + d, x);
+      for (const x of await all(env, "SELECT * FROM records WHERE date=?", d)) oldRec.set(x.sid + "|" + d, x);
+      for (const x of await all(env, "SELECT unit, today, next, hw FROM lessonlog WHERE date=? AND unit LIKE 's:%'", d)) oldLog.set(x.unit + "|" + d, x);
     }
     for (const r of rows) {
       const st = sts.get(String(r.sid || "")), date = String(r.date || "");
       if (!st || !isDate(date)) { skipped.push(st ? st.name + " (날짜)" : "?"); continue; }
       const c = st.cls ? cls.get(st.cls) : null;
       if (!c || !(await can(c.id))) { skipped.push(st.name + " (반 없음·권한 없음)"); continue; }
-      if (c.kind === "group" && (has(r, "today") || has(r, "hw"))) { skipped.push(st.name + " (그룹수업 반)"); continue; }
+      if (c.kind === "group" && (has(r, "today") || has(r, "hw") || has(r, "next"))) { skipped.push(st.name + " (그룹수업 반)"); continue; }
       const old = oldRec.get(st.id + "|" + date) || {};
       const hwprev = has(r, "hwprev") ? (HW[r.hwprev] ? r.hwprev : null) : old.hwprev || null;
       const writing = has(r, "writing") ? (WR[r.writing] ? r.writing : null) : old.writing || null;
       const note = has(r, "note") ? clip(r.note, 300) : old.note || null;
-      stmts.push(env.DB.prepare("INSERT INTO records (sid, date, cls, att, hwprev, note, writing, by, at) VALUES (?,?,?,'in',?,?,?,?,?) ON CONFLICT(sid, date) DO UPDATE SET cls=excluded.cls, att='in', hwprev=excluded.hwprev, note=excluded.note, writing=excluded.writing, by=excluded.by, at=excluded.at")
-        .bind(st.id, date, c.id, hwprev, note, writing, me.name, now));
-      if (has(r, "today") || has(r, "hw")) {
+      const part = has(r, "part") ? lv(r.part) : old.part ?? null, focus = has(r, "focus") ? lv(r.focus) : old.focus ?? null;
+      const mood = has(r, "mood") ? (MOODS.includes(r.mood) ? r.mood : null) : old.mood || null;
+      const hold = has(r, "hold") ? (HOLD.includes(r.hold) && r.hold !== "결석" ? r.hold : null) : old.hold || null;
+      // 시험: 같은 이름 시험은 덮어쓰고, 다른 시험은 더해요 (하루 3개까지)
+      let tests = cleanTests(jparse(old.tests, []));
+      if (has(r, "test")) { const t = cleanTests([r.test]); if (t.length) tests = [...tests.filter((x) => x.n !== t[0].n), t[0]].slice(-3); }
+      const skills = has(r, "skills") ? cleanSkills({ ...(jparse(old.skills, {}) || {}), ...r.skills }) : cleanSkills(jparse(old.skills, null));
+      stmts.push(env.DB.prepare("INSERT INTO records (sid, date, cls, att, hwprev, note, writing, part, focus, mood, hold, tests, skills, by, at) VALUES (?,?,?,'in',?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(sid, date) DO UPDATE SET cls=excluded.cls, att='in', hwprev=excluded.hwprev, note=excluded.note, writing=excluded.writing, part=excluded.part, focus=excluded.focus, mood=excluded.mood, hold=excluded.hold, tests=excluded.tests, skills=excluded.skills, by=excluded.by, at=excluded.at")
+        .bind(st.id, date, c.id, hwprev, note, writing, part, focus, mood, hold, tests.length ? JSON.stringify(tests) : null, skills ? JSON.stringify(skills) : null, me.name, now));
+      if (has(r, "today") || has(r, "hw") || has(r, "next")) {
         const unit = "s:" + st.id, lg = oldLog.get(unit + "|" + date) || {};
-        stmts.push(env.DB.prepare("INSERT INTO lessonlog (unit, date, adv, today, hw, by, at) VALUES (?,?,1,?,?,?,?) ON CONFLICT(unit, date) DO UPDATE SET today=excluded.today, hw=excluded.hw, by=excluded.by, at=excluded.at")
-          .bind(unit, date, has(r, "today") ? clip(r.today, 300) : lg.today || null, has(r, "hw") ? clip(r.hw, 500) : lg.hw || null, me.name, now));
+        stmts.push(env.DB.prepare("INSERT INTO lessonlog (unit, date, adv, today, next, hw, by, at) VALUES (?,?,1,?,?,?,?,?) ON CONFLICT(unit, date) DO UPDATE SET today=excluded.today, next=excluded.next, hw=excluded.hw, by=excluded.by, at=excluded.at")
+          .bind(unit, date, has(r, "today") ? clip(r.today, 300) : lg.today || null, has(r, "next") ? clip(r.next, 300) : lg.next || null, has(r, "hw") ? clip(r.hw, 500) : lg.hw || null, me.name, now));
       }
       dates.add(date);
     }

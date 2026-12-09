@@ -280,7 +280,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.40 학원 연락처";
+const APP_VER = "v11.41 엑셀에 모든 입력 칸";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -379,7 +379,10 @@ async function renderDay() {
 /* ----- 엑셀로 하루 수업 기록 불러오기 -----
    제목 줄: 수업날짜 · 학생이름 · 오늘진도 · 라이팅 · 숙제 · 숙제 검사 · 선생님 한마디 (순서·띄어쓰기는 상관없어요)
    파일에 있는 학생 = 그날 온 학생(출석). 빈 칸은 이미 앱에 적힌 값을 그대로 둬요. */
-const XL_COLS = [["date", /날짜|일자/], ["name", /이름|성명/], ["writing", /라이팅|writing/i], ["hwchk", /검사|결과|했는지/], ["today", /진도|수업내용|학습내용/], ["hw", /숙제|과제/], ["note", /한마디|메모|코멘트|comment/i]];
+// 제목 칸 → 항목 (위에서부터 먼저 맞는 것으로. "숙제 검사"가 "숙제"보다, "시험 점수"가 "점수"보다 먼저)
+const XL_COLS = [["date", /날짜|일자/], ["name", /이름|성명/], ["sk_r", /^(영역)?읽기|^리딩/], ["sk_w", /^(영역)?쓰기/], ["sk_s", /^(영역)?말하기|^스피킹/], ["sk_l", /^(영역)?듣기|^리스닝/],
+  ["writing", /라이팅|writing/i], ["hwchk", /검사|결과|했는지/], ["next", /다음/], ["today", /진도|수업내용|학습내용/], ["hw", /숙제|과제/], ["note", /한마디|메모|코멘트|전달|comment/i],
+  ["part", /참여/], ["focus", /집중/], ["mood", /컨디션|신호등|상태/], ["hold", /저녁|발송/], ["tname", /시험이름|시험명|테스트이름|시험종류/], ["tmax", /만점/], ["tscore", /점수|시험/]];
 function xlDate(v, fallback) {
   const t = String(v == null ? "" : v).trim(); if (!t) return fallback;
   let m;
@@ -390,10 +393,13 @@ function xlDate(v, fallback) {
   return null;
 }
 function xlWriting(v) { const t = nmFull(v); if (!t) return undefined; if (/미완|안함|못|x|×|✗/.test(t)) return "none"; if (/완료|완성|함|o|○|ㅇ|✓|✔/.test(t)) return "done"; return "?"; }
+function xlLevel(v) { const t = nmFull(v); if (!t) return undefined; if (/^[123]$/.test(t)) return +t; if (/매우|아주|최고/.test(t)) return 3; if (/노력|부족|낮|아쉬/.test(t)) return 1; if (/좋|보통|양호/.test(t)) return 2; return "?"; }
+function xlMood(v) { const t = nmFull(v); if (!t) return undefined; if (/퇴원|위험|빨|🔴|^r$/.test(t)) return "r"; if (/힘들|주황|노랑|🟠|^o$/.test(t)) return "o"; if (/안정|좋|초록|🟢|^g$/.test(t)) return "g"; return "?"; }
+function xlHold(v) { const t = nmFull(v); if (!t) return undefined; if (/보강/.test(t)) return "보강"; if (/결강/.test(t)) return "결강"; if (/미작성/.test(t)) return "미작성"; if (/자동|보내기|발송/.test(t)) return ""; return "?"; }
 function xlHwChk(v) { const t = nmFull(v); if (!t) return undefined; if (/없/.test(t)) return "nohw"; if (/미제출|안함|안했|x|×|✗/.test(t)) return "none"; if (/미흡|부분|덜/.test(t)) return "part"; if (/완료|했|함|o|○|ㅇ|✓|✔/.test(t)) return "done"; return "?"; }
 async function importDay() {
   modal(`<h3 style="margin:0 0 6px">엑셀로 하루 수업 기록 불러오기</h3>
-    <p class="sub" style="margin:0 0 10px">제목 줄: <b>수업날짜 · 학생이름 · 오늘진도 · 라이팅 · 숙제 · 숙제 검사 · 선생님 한마디</b><br>
+    <p class="sub" style="margin:0 0 10px">제목 줄: <b>수업날짜 · 학생이름 · 오늘진도 · 라이팅 · 숙제 · 숙제 검사 · 선생님 한마디</b> (+ 참여도 · 집중도 · 컨디션 · 다음 수업 · 시험 이름 · 시험 점수 · 만점 · 읽기 · 쓰기 · 말하기 · 듣기 · 저녁 문자, 필요한 칸만)<br>
     파일에 있는 학생은 그날 <b>온 학생(출석)</b>으로 저장돼요. 라이팅은 완료/미완료, 숙제 검사는 완료/미제출/없음으로 적어 주세요. 빈 칸은 앱에 이미 적힌 값을 그대로 둬요.</p>
     <div class="bar"><input type="file" id="xi_f" accept=".xlsx,.xls,.csv"></div>
     <div id="xi_r" style="font-size:14px;margin-top:8px"></div>
@@ -419,7 +425,13 @@ async function importDay() {
       const date = col.date != null ? xlDate(r[col.date], S.date) : S.date;
       if (!date) { dateBad.push(`${name} (${r[col.date]})`); continue; }
       const cell = (k) => { if (col[k] == null) return undefined; const v = String(r[col[k]] ?? "").trim(); return v ? v : undefined; };
-      const x = { sid: m[0].id, name: m[0].name, date, today: cell("today"), note: cell("note") };
+      const x = { sid: m[0].id, name: m[0].name, date, today: cell("today"), next: cell("next"), note: cell("note") };
+      const pv = (k, fn, label) => { const v = fn(cell(k)); if (v === "?") badV.push(`${name} ${label} "${cell(k)}"`); else if (v !== undefined) x[k] = v; };
+      pv("part", xlLevel, "참여도"); pv("focus", xlLevel, "집중도"); pv("mood", xlMood, "컨디션"); pv("hold", xlHold, "저녁 문자");
+      const sc = cell("tscore");
+      if (sc !== undefined) { const s0 = parseFloat(sc.replace(/[^\d.]/g, "")), m0 = parseFloat(String(cell("tmax") || "100").replace(/[^\d.]/g, "")) || 100; if (Number.isFinite(s0)) x.test = { n: cell("tname") || "테스트", s: s0, m: m0 }; else badV.push(`${name} 시험 점수 "${sc}"`); }
+      const sk = {}; for (const k of ["r", "w", "s", "l"]) { const v = cell("sk_" + k); if (v === undefined) continue; const n = Math.round(parseFloat(v)); if (n >= 1 && n <= 5) sk[k] = n; else badV.push(`${name} ${({ r: "읽기", w: "쓰기", s: "말하기", l: "듣기" })[k]} "${v}"`); }
+      if (Object.keys(sk).length) x.skills = sk;
       const hw = cell("hw"); if (hw !== undefined) x.hw = /^없/.test(hw) ? "숙제 없음" : hw;
       const w = xlWriting(cell("writing")), c2 = xlHwChk(cell("hwchk"));
       if (w === "?") badV.push(`${name} 라이팅 "${cell("writing")}"`); else if (w) x.writing = w;
@@ -430,6 +442,7 @@ async function importDay() {
     const dates = [...new Set(ready.map((x) => x.date))].sort();
     const W = { done: "완료", none: "미완료" }, H = { done: "완료", part: "미흡", none: "미제출", nohw: "없음" };
     const lack = [["name", "학생이름"], ["today", "오늘진도"], ["writing", "라이팅"], ["hw", "숙제"], ["hwchk", "숙제 검사"], ["note", "선생님 한마디"]].filter(([k]) => col[k] == null).map(([, l]) => l);
+    const L3 = { 3: "매우 좋음", 2: "좋음", 1: "노력 필요" }, MD = { g: "🟢", o: "🟠", r: "🔴" };
     out.innerHTML = `<b style="color:var(--go)">${ready.length}명</b>을 ${dates.map(dlabel).join(", ") || "-"} 기록으로 저장해요.
       ${dates.length > 1 ? `<div style="color:var(--warn);margin-top:4px">날짜가 ${dates.length}개 섞여 있어요. 각 날짜로 따로 저장돼요.</div>` : ""}
       ${col.date == null ? `<div style="color:var(--mute);margin-top:4px">수업날짜 칸이 없어서 지금 보고 있는 날짜(${dlabel(S.date)})로 저장해요.</div>` : ""}
@@ -438,8 +451,8 @@ async function importDay() {
       ${dups.length ? `<div style="color:var(--warn);margin-top:6px">건너뜀: ${dups.map(esc).join(", ")}</div>` : ""}
       ${dateBad.length ? `<div style="color:var(--bad);margin-top:6px">날짜를 못 읽음 (건너뜀): ${dateBad.slice(0, 20).map(esc).join(", ")}</div>` : ""}
       ${badV.length ? `<div style="color:var(--warn);margin-top:6px">알 수 없는 값이라 비워 둔 칸: ${badV.slice(0, 20).map(esc).join(", ")}</div>` : ""}
-      ${ready.length ? `<div style="max-height:220px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px"><table style="font-size:12px;width:100%"><thead><tr><th>학생</th><th>진도</th><th>라이팅</th><th>숙제</th><th>숙제 검사</th><th>한마디</th></tr></thead><tbody>
-        ${ready.slice(0, 300).map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.today || "")}</td><td>${W[x.writing] || ""}</td><td>${esc(x.hw || "")}</td><td>${H[x.hwprev] || ""}</td><td>${esc((x.note || "").slice(0, 40))}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+      ${ready.length ? `<div style="max-height:220px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px"><table style="font-size:12px;width:100%"><thead><tr><th>학생</th><th>진도</th><th>라이팅</th><th>숙제</th><th>숙제 검사</th><th>한마디</th><th>참여·집중</th><th>컨디션</th><th>시험</th><th>영역</th></tr></thead><tbody>
+        ${ready.slice(0, 300).map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.today || "")}</td><td>${W[x.writing] || ""}</td><td>${esc(x.hw || "")}</td><td>${H[x.hwprev] || ""}</td><td>${esc((x.note || "").slice(0, 40))}</td><td>${[L3[x.part], L3[x.focus]].filter(Boolean).join(" / ")}</td><td>${MD[x.mood] || ""}</td><td>${x.test ? esc(`${x.test.n} ${x.test.s}/${x.test.m}`) : ""}</td><td>${x.skills ? Object.entries(x.skills).map(([k, v]) => ({ r: "읽", w: "쓰", s: "말", l: "듣" })[k] + v).join(" ") : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
     $("#xi_go").disabled = !ready.length; $("#xi_go").textContent = ready.length ? `${ready.length}명 저장하기` : "저장하기";
   };
   $("#xi_go").onclick = async () => {
