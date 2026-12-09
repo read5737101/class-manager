@@ -279,7 +279,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.35 라이팅 완성 여부";
+const APP_VER = "v11.36 지각·결석 빼기";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -376,13 +376,10 @@ async function renderDay() {
 }
 function attBoard() {
   const el = $("#attboard"); if (!el || !S.day) return;
-  const cnt = (list, v) => list.filter((s) => (s.rec && s.rec.att) === v).length;
-  const all_ = S.day.classes.flatMap((c) => c.students);
-  const none = (list) => list.filter((s) => !(s.rec && s.rec.att)).length;
-  el.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="margin-right:4px">${S.date === S.today ? "오늘" : dlabel(S.date)} 출석</b>
-    <span class="tag go">출석 ${cnt(all_, "in")}</span><span class="tag warn">지각 ${cnt(all_, "late")}</span><span class="tag bad">결석 ${cnt(all_, "out")}</span><span class="tag">미체크 ${none(all_)}</span></div>
-    <div style="margin-top:6px;font-size:13px;color:var(--mute)">${S.day.classes.map((c) => `${esc(c.name)} ${none(c.students) ? `<b style="color:var(--warn)">미체크 ${none(c.students)}</b>` : "✓"}`).join(" · ")}</div>
-    <div style="margin-top:4px;font-size:12px;color:var(--mute)">출석 버튼은 누르는 즉시 저장돼요.${S.settings.notifyOut || S.settings.notifyLate || S.settings.notifyIn ? ` ${[S.settings.notifyIn && "등원", S.settings.notifyLate && "지각", S.settings.notifyOut && "결석"].filter(Boolean).join("·")}은 학부모님께 바로 문자가 가요(오늘 날짜만).` : ""}</div>`;
+  const came = (list) => list.filter(cameIn).length, total = S.day.classes.reduce((n, c) => n + c.students.length, 0);
+  el.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="margin-right:4px">${S.date === S.today ? "오늘" : dlabel(S.date)} 온 학생</b>
+    <span class="tag go">${came(S.day.classes.flatMap((c) => c.students))}명</span><span style="font-size:13px;color:var(--mute)">/ 전체 ${total}명</span></div>
+    ${S.day.classes.length > 1 ? `<div style="margin-top:6px;font-size:13px;color:var(--mute)">${S.day.classes.map((c) => `${esc(c.name)} ${came(c.students)}명`).join(" · ")}</div>` : ""}`;
 }
 const ALERT = { att_in: "등원", att_late: "지각", att_out: "결석" };
 const hwParts = (t) => String(t || "").split(/\s*,\s*/).filter(Boolean);
@@ -447,7 +444,7 @@ function lessonBox(u, key, compact, curId) {
   </div>`;
 }
 // 저녁 문자: 자동 발송 / 이 날은 자동으로 보내지 않고 따로 보내기
-const HOLDS = [["", "자동 발송"], ["결석", "결석"], ["보강", "보강"], ["결강", "결강"], ["미작성", "미작성"]];
+const HOLDS = [["", "자동 발송"], ["보강", "보강"], ["결강", "결강"], ["미작성", "미작성"]];
 // 평가: 참여도·집중도 (3단계), 테스트 점수, 영역 평가 (5점) — 한 날만 적으면 그날 메시지와 주간·월간 리포트에 들어가요
 const LVS = [["3", "매우 좋음"], ["2", "좋음"], ["1", "노력 필요"]];
 const WRS = [["done", "완성"], ["none", "미완성"]];
@@ -466,7 +463,7 @@ function stuRow(c, s) {
     <div class="nm">${esc(s.name)} ${s.hasPhone ? "" : '<span class="tag warn">학부모 번호 없음</span>'} ${s.rec && (s.rec.hwprev || s.rec.writing || s.rec.note) ? '<span class="tag go">저장됨</span>' : ""} ${dailyTag(s.daily)}
       <span class="alerts">${(s.alerts || []).map((a) => `<span class="tag ${a.status === "sent" ? "" : "bad"}" title="${esc(a.err || "")}">${ALERT[a.kind]} 알림 ${a.status === "sent" ? "보냄" : "실패"}</span>`).join("")}</span></div>
     ${c.kind === "private" ? lessonBox(s.unit, s.id, true, s.cur) + (prev ? `<div class="prevhw">지난 숙제: ${esc(prev)}</div>` : "") : ""}
-    <div class="line"><small>출석</small><div class="seg att">${ATT.map(([v, l]) => `<button type="button" data-v="${v}" class="${att === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
+    <div class="line" style="display:none"><small>출석</small><div class="seg att">${ATT.map(([v, l]) => `<button type="button" data-v="${v}" class="${att === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
     <div class="line" style="margin-top:6px"><small>지난 숙제</small><div class="seg hw">${HW.map(([v, l]) => `<button type="button" data-v="${v}" class="${hw === v ? "on" : ""}">${l}</button>`).join("")}</div>
       <button type="button" class="btn sm" data-note>${r.note ? "한마디 ✎" : "+ 한마디"}</button>
       <button type="button" class="btn sm" data-evt="tests">${jp(r.tests, []).length ? `점수 ${jp(r.tests, []).length} ✎` : "+ 점수"}</button>
@@ -789,7 +786,7 @@ async function pickToggle(c, el, b) {
       if (!(S.showAll && S.showAll.has(c.id))) row.hidden = true;
       toast(`${st.name}을(를) 오늘 명단에서 뺐어요`);
     }
-  } finally { b.disabled = false; syncPick(c, el); }
+  } finally { b.disabled = false; syncPick(c, el); attBoard(); }
 }
 async function setAtt(c, row, v, quiet) {
   const sid = row.dataset.sid, st = c.students.find((x) => x.id === sid);
@@ -808,7 +805,7 @@ async function setAtt(c, row, v, quiet) {
       st.alerts = [...(st.alerts || []).filter((a) => a.kind !== kind), { kind, status: ok ? "sent" : "failed", err: ok ? null : r.sms }];
       $(".alerts", row).innerHTML = st.alerts.map((a) => `<span class="tag ${a.status === "sent" ? "" : "bad"}" title="${esc(a.err || "")}">${ALERT[a.kind]} 알림 ${a.status === "sent" ? "보냄" : "실패"}</span>`).join("");
       if (!quiet) toast(ok ? `${st.name}: ${ALERT[kind]} 문자를 학부모님께 보냈어요` : `저장했지만 문자는 실패: ${r.sms}`);
-    } else if (!quiet) toast(`${st.name} ${({ in: "출석", late: "지각", out: "결석" })[v]} 저장`);
+    } else if (!quiet) toast(`${st.name} 오늘 온 학생으로 저장`);
     attBoard();
   } catch (e) {
     $$(".seg.att button", row).forEach((x) => x.classList.toggle("on", x.dataset.v === prev));
@@ -1423,16 +1420,16 @@ async function renderManage() {
         <div class="f"><label>평가(참여도·집중도·점수) 학부모 메시지에</label><select id="s_ev"><option value="1" ${D.settings.evalMsg !== false ? "selected" : ""}>넣기 (선생님 한마디 칸에)</option><option value="0" ${D.settings.evalMsg !== false ? "" : "selected"}>빼기 (리포트 PDF에만)</option></select></div>
         <div class="f"><label>월간 리포트 (말일)</label><select id="s_mo"><option value="1" ${D.settings.monthly ? "selected" : ""}>보내기</option><option value="0" ${D.settings.monthly ? "" : "selected"}>끄기</option></select></div>
       </div>
-      <h3 style="margin:18px 0 4px;font-size:16px">출결 즉시 알림</h3><p class="sub">선생님이 출석 버튼을 누르는 순간 학부모님께 바로 가요. 오늘 날짜만, 학생당 하루 한 번씩만 보내요.</p>
+      <div hidden><h3 style="margin:18px 0 4px;font-size:16px">출결 즉시 알림</h3><p class="sub">선생님이 출석 버튼을 누르는 순간 학부모님께 바로 가요. 오늘 날짜만, 학생당 하루 한 번씩만 보내요.</p>
       <div class="grid">${[["in", "등원 알림 (출석)", "notifyIn"], ["late", "지각 알림", "notifyLate"], ["out", "결석·미도착 알림", "notifyOut"]].map(([k, l, f]) => `<div class="f"><label>${l}</label><select id="s_n_${k}"><option value="1" ${D.settings[f] ? "selected" : ""}>보내기</option><option value="0" ${D.settings[f] ? "" : "selected"}>안 보내기</option></select></div>`).join("")}</div>
       ${[["in", "등원"], ["late", "지각"], ["out", "결석·미도착"]].map(([k, l]) => `<div class="f" style="margin-top:10px"><label>${l} 문구</label><textarea id="s_a_${k}" class="paste" style="font-family:inherit;font-size:14px;min-height:70px">${esc(D.settings.atpl[k])}</textarea></div>`).join("")}
-      <p class="sub" style="margin-top:6px">넣을 수 있는 칸: {학원} {학생명} {반} {수업 시간} {현재 시각} {날짜}</p>
+      <p class="sub" style="margin-top:6px">넣을 수 있는 칸: {학원} {학생명} {반} {수업 시간} {현재 시각} {날짜}</p></div>
       <h3 style="margin:18px 0 4px;font-size:16px">메시지 문구</h3>
       ${Object.entries(KIND).map(([k, v]) => `<div class="f" style="margin-top:12px"><label style="display:flex;align-items:center;gap:8px">${v} 메시지 문구 <button type="button" class="btn sm" data-deft="${k}">추천 문구로 바꾸기</button></label><textarea id="s_t_${k}" class="paste" style="font-family:inherit;font-size:14px;min-height:170px">${esc(D.settings.tpl[k])}</textarea></div>`).join("")}
       <p class="sub" style="margin-top:6px">넣을 수 있는 칸: 일간·미제출 {라이팅} {학원} {학생명} {반} {날짜} {출석} {오늘 할 일} {학습 내용} {숙제} {다음 수업} {지난 숙제 내용} {지난 숙제 결과} {선생님 한마디} · 사진 {사진 링크} {사진 주소} · 누적 {누적 횟수} {누적 날짜} · 주간/월간 {기간} {출석 요약} {숙제 완료율} {진도} {코멘트} · 쿠션 멘트 {인사} {출석 멘트} {숙제 멘트} {주간 멘트} {마무리}. 내용이 빈 줄은 자동으로 빠져요.</p>
       <h3 style="margin:18px 0 4px;font-size:16px">쿠션 멘트 (상황별로 하나씩 골라 들어가요)</h3>
       <p class="sub">한 줄에 한 문장씩 써 주세요. 학생·날짜마다 다른 문장이 골라져서 매일 똑같지 않아요. {학생명} {학원}을 넣을 수 있어요.</p>
-      <div class="grid">${PHR.map(([k, l]) => `<div class="f"><label>${l}</label><textarea id="s_p_${k}" class="paste" style="font-family:inherit;font-size:13px;min-height:96px">${esc((D.settings.phr[k] || []).join("\n"))}</textarea></div>`).join("")}</div>
+      <div class="grid">${PHR.map(([k, l]) => `<div class="f" ${k === "late" || k === "out" ? "hidden" : ""}><label>${l}</label><textarea id="s_p_${k}" class="paste" style="font-family:inherit;font-size:13px;min-height:96px">${esc((D.settings.phr[k] || []).join("\n"))}</textarea></div>`).join("")}</div>
       <button class="btn dark" id="ssave">메시지 설정 저장</button></div>
     <div class="sec"><h3>발송 방식</h3><p class="sub">문자는 문구를 자유롭게 고칠 수 있어요. 카카오 알림톡은 카카오에서 승인받은 문구 그대로 가고, 실패하면 같은 내용이 문자로 대신 가요. ('알림톡만 보내기'를 켜면 문자로 가지 않아요)</p>
       <div class="seg" id="chan" style="margin-bottom:12px"><button type="button" data-ch="sms" class="${D.settings.channel !== "ata" ? "on" : ""}">문자 (SMS·LMS)</button><button type="button" data-ch="ata" class="${D.settings.channel === "ata" ? "on" : ""}">카카오 알림톡</button></div>
