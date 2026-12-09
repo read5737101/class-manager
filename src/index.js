@@ -76,6 +76,8 @@ const DEFAULTS = {
     monthly: "{학원}입니다.\n{인사}\n\n[{학생명} 월간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n이번 달 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
   },
   channel: "ata",
+  // true = 알림톡만 보내요 (문자 대체발송 끔). 솔라피는 문자 발송 권한이 있는 키에 고정 IP를 요구하는데 Cloudflare는 고정 IP가 없어요.
+  smsOff: false,
   pfId: "",
   ata: {},
   ata2: {},
@@ -255,7 +257,6 @@ function evalStats(rs) {
   return { part: avg(on.map((r) => lv(r.part)).filter(Boolean)), focus: avg(on.map((r) => lv(r.focus)).filter(Boolean)), tests, testAvg: avg(tests.map((t) => t.pct)) };
 }
 const lvName = (x) => (x == null ? "" : x >= 2.5 ? "매우 좋음" : x >= 1.5 ? "좋음" : "노력 필요");
-const LATE_GRACE = 10; // 수업 시작 후 몇 분까지 출석으로 볼지 (학생증 찍기)
 
 /* ---------- db ---------- */
 // 서버 준비. 요청끼리 같은 작업을 기다리게 하면 먼저 온 요청이 끊겼을 때 나머지가 멈춰요(Cloudflare 규칙).
@@ -275,7 +276,7 @@ async function init(env) {
       q("CREATE TABLE IF NOT EXISTS lessonlog (unit TEXT NOT NULL, date TEXT NOT NULL, seq INTEGER, adv INTEGER NOT NULL DEFAULT 1, today TEXT, next TEXT, hw TEXT, by TEXT, at INTEGER, PRIMARY KEY (unit, date))"),
       q("CREATE TABLE IF NOT EXISTS records (sid TEXT NOT NULL, date TEXT NOT NULL, cls TEXT, att TEXT, hwprev TEXT, note TEXT, by TEXT, at INTEGER, PRIMARY KEY (sid, date))"),
       q("CREATE INDEX IF NOT EXISTS records_date ON records(date)"),
-      // 학생증 찍기로 준 패널티 (한 번 = 한 줄)
+      // 예전 학생증 찍기로 준 패널티 기록 (기능은 없앴고, 기존 데이터 보존용으로 표만 남겨요)
       q("CREATE TABLE IF NOT EXISTS pens (id TEXT PRIMARY KEY, sid TEXT NOT NULL, date TEXT NOT NULL, by TEXT, at INTEGER NOT NULL)"),
       q("CREATE INDEX IF NOT EXISTS pens_sid ON pens(sid, date)"),
       q("CREATE TABLE IF NOT EXISTS msgs (id TEXT PRIMARY KEY, kind TEXT NOT NULL, date TEXT NOT NULL, sid TEXT NOT NULL, text TEXT, edited INTEGER NOT NULL DEFAULT 0, checked INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'draft', err TEXT, at INTEGER, UNIQUE (kind, date, sid))"),
@@ -427,9 +428,10 @@ async function solapiAuth(env) {
   const date = new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), salt = rand(16);
   return `HMAC-SHA256 apiKey=${cleanKey(env.SOLAPI_KEY)}, date=${date}, salt=${salt}, signature=${hex(await crypto.subtle.sign("HMAC", k, enc.encode(date + salt)))}`;
 }
-function smsMessage(env, to, text, subject, ata) {
-  // 알림톡: SOLAPI fills the approved template; if Kakao can't deliver, it sends the same content as 문자
-  if (ata) return { to: digits(to), from: digits(env.SOLAPI_FROM), type: "ATA", kakaoOptions: { pfId: ata.pfId, templateId: ata.templateId, variables: ata.variables, disableSms: false } };
+function smsMessage(env, to, text, subject, ata, smsOff) {
+  // 알림톡: SOLAPI fills the approved template; if Kakao can't deliver, it sends the same content as 문자 (smsOff면 대체발송 안 함)
+  if (ata) return { to: digits(to), from: digits(env.SOLAPI_FROM), type: "ATA", kakaoOptions: { pfId: ata.pfId, templateId: ata.templateId, variables: ata.variables, disableSms: !!smsOff } };
+  if (smsOff) return null; // 알림톡만 쓰는 학원: 템플릿 없는 메시지는 문자로 보내지 않아요
   const m = { to: digits(to), from: digits(env.SOLAPI_FROM), text };
   if (bytes(text) > 90) { m.type = "LMS"; m.subject = [...subject].reduce((o, c) => (bytes(o + c) <= 40 ? o + c : o), ""); } else m.type = "SMS";
   return m;
@@ -437,6 +439,7 @@ function smsMessage(env, to, text, subject, ata) {
 // 솔라피 오류를 원인과 해결 방법이 보이게 한국어로 덧붙여요 (설치할 때 원인 찾는 시간을 줄이려고)
 function solapiHint(t, status) {
   const x = String(t || "");
+  if (/권한이 없|permission|forbidden/i.test(x)) return "→ 이 솔라피 API Key에 해당 발송 권한이 없어요. 알림톡만 쓰신다면 관리 → 발송 방식에서 '알림톡만 보내기'를 켜 주세요. 문자(SMS·LMS) 발송·문자 대체발송은 솔라피 규정상 고정 IP가 필요해서 Cloudflare에서는 쓸 수 없어요.";
   if (/\bip\b|ip ?address|아이피|허용.?ip|allow.?ip|whitelist/i.test(x)) return "→ 솔라피 API Key에 '허용 IP'가 설정돼 있어요. Cloudflare는 보내는 IP가 매번 바뀌어서 막혀요. 솔라피 콘솔 → API Key 관리에서 허용 IP를 모두 지우고 저장하세요.";
   if (/signature|invalid.?api.?key|apikey|api key|unauthori[sz]ed|authenticat|인증/i.test(x) || status === 401) return "→ API Key 또는 Secret이 맞지 않아요. 솔라피에서 Secret을 재발급(처음 한 번만 보여요)하고 Cloudflare 비밀값 SOLAPI_KEY·SOLAPI_SECRET을 다시 넣으세요. 앞뒤 공백 없이 그대로 붙여 넣으세요.";
   if (/pfid|channel|채널|template|템플릿/i.test(x)) return "→ 카카오 채널 ID(PFID) 또는 알림톡 템플릿 ID를 확인하세요. 템플릿이 '승인' 상태여야 해요.";
@@ -446,11 +449,14 @@ function solapiHint(t, status) {
   return "";
 }
 const errText = (d, raw, status) => { const base = ((d && d.errorCode ? "[" + d.errorCode + "] " : "") + ((d && (d.errorMessage || d.statusMessage)) || raw || "HTTP " + status)).slice(0, 220); const h = solapiHint(base, status); return (h ? base + " " + h : base).slice(0, 400); };
+const NO_ATA = "알림톡 템플릿이 없는 메시지라 보내지 않았어요. ('알림톡만 보내기'가 켜져 있어요) 관리 → 발송 방식에서 이 종류의 템플릿 ID를 넣어 주세요.";
 async function sendOne(env, to, text, subject, ata) {
   if (!smsStatus(env).ready) return { ok: false, msg: "솔라피 설정이 아직 없어요" };
   if (!/^01\d{8,9}$/.test(digits(to))) return { ok: false, msg: "받는 번호가 올바르지 않아요" };
+  const message = smsMessage(env, to, text, subject, ata, (await settings(env)).smsOff);
+  if (!message) return { ok: false, msg: NO_ATA };
   try {
-    const res = await fetch("https://api.solapi.com/messages/v4/send", { method: "POST", headers: { "content-type": "application/json", authorization: await solapiAuth(env) }, body: JSON.stringify({ message: smsMessage(env, to, text, subject, ata) }) });
+    const res = await fetch("https://api.solapi.com/messages/v4/send", { method: "POST", headers: { "content-type": "application/json", authorization: await solapiAuth(env) }, body: JSON.stringify({ message }) });
     const raw = await res.text(); let d = null; try { d = JSON.parse(raw); } catch {}
     const code = d && d.statusCode ? String(d.statusCode) : "";
     if (!res.ok || (code && !code.startsWith("2"))) return { ok: false, msg: errText(d, raw, res.status) };
@@ -461,15 +467,19 @@ async function sendOne(env, to, text, subject, ata) {
 async function sendMany(env, list, subject) {
   const out = new Map();
   if (!smsStatus(env).ready) { list.forEach((x) => out.set(x.id, "솔라피 설정이 아직 없어요")); return out; }
-  const good = [];
-  for (const x of list) { if (/^01\d{8,9}$/.test(digits(x.to))) good.push(x); else out.set(x.id, "학부모 번호가 없거나 올바르지 않아요"); }
+  const good = [], smsOff = (await settings(env)).smsOff;
+  for (const x of list) {
+    if (!/^01\d{8,9}$/.test(digits(x.to))) out.set(x.id, "학부모 번호가 없거나 올바르지 않아요");
+    else if (!smsMessage(env, x.to, x.text, subject, x.ata, smsOff)) out.set(x.id, NO_ATA);
+    else good.push(x);
+  }
   for (let i = 0; i < good.length; i += 500) {
     const chunk = good.slice(i, i + 500);
     try {
       const res = await fetch("https://api.solapi.com/messages/v4/send-many/detail", {
         method: "POST", headers: { "content-type": "application/json", authorization: await solapiAuth(env) },
         // 남매·자매처럼 같은 번호로 가는 메시지도 막지 않고 모두 보내기(솔라피 1026 중복 수신번호 방지)
-        body: JSON.stringify({ allowDuplicates: true, messages: chunk.map((x) => smsMessage(env, x.to, x.text, subject, x.ata)) }),
+        body: JSON.stringify({ allowDuplicates: true, messages: chunk.map((x) => smsMessage(env, x.to, x.text, subject, x.ata, smsOff)) }),
       });
       const raw = await res.text(); let d = null; try { d = JSON.parse(raw); } catch {}
       if (!res.ok) { chunk.forEach((x) => out.set(x.id, errText(d, raw, res.status))); continue; }
@@ -962,7 +972,7 @@ function hbPlan(cm, hb) {
   return out;
 }
 
-// 출석 저장 + 미리보기 다시 만들기 + (켜져 있으면) 학부모 즉시 알림. 출석 버튼과 학생증 찍기가 같이 써요.
+// 출석 저장 + 미리보기 다시 만들기 + (켜져 있으면) 학부모 즉시 알림. 출석 버튼이 써요.
 async function setAttend(env, me, st, c, date, att, holdIn) {
     if (att) await run(env, "INSERT INTO records (sid, date, cls, att, by, at) VALUES (?,?,?,?,?,?) ON CONFLICT(sid, date) DO UPDATE SET att=excluded.att, cls=excluded.cls, by=excluded.by, at=excluded.at", st.id, date, c.id, att, me.name, Date.now());
     else await env.DB.batch([env.DB.prepare("DELETE FROM records WHERE sid=? AND date=? AND hwprev IS NULL AND (note IS NULL OR note='') AND hold IS NULL").bind(st.id, date), env.DB.prepare("UPDATE records SET att=NULL WHERE sid=? AND date=?").bind(st.id, date)]);
@@ -986,26 +996,6 @@ async function setAttend(env, me, st, c, date, att, holdIn) {
       } else sms = "already";
     }
   return sms;
-}
-
-/* ---------- 학생증 찍기 ---------- */
-// 찍은 학생 한 명의 화면 정보: 이름·반·오늘 출석·숙제·패널티 (반이 없어도, 다른 반 학생이어도 보여요)
-async function scanPanel(env, st, date, extra = {}) {
-  const c = st.cls ? await one(env, "SELECT * FROM classes WHERE id=?", st.cls) : null;
-  const rec = await one(env, "SELECT att, hwprev, at FROM records WHERE sid=? AND date=?", st.id, date);
-  const p = await one(env, "SELECT SUM(CASE WHEN date=? THEN 1 ELSE 0 END) AS today, COUNT(*) AS total FROM pens WHERE sid=?", date, st.id);
-  return { sid: st.id, name: st.name, cls: c ? c.name : "", time: c && c.time ? c.time : "", date, now: hhmm(),
-    att: rec ? rec.att || "" : "", attAt: rec && rec.att && rec.at ? hhmmOf(rec.at) : "", hwprev: rec ? rec.hwprev || "" : "",
-    hwText: c ? await prevHwText(env, st, c, date) : "", penToday: (p && p.today) || 0, penTotal: (p && p.total) || 0, ...extra };
-}
-function hhmmOf(ms) { const d = new Date(ms + 9 * 3600 * 1000); return String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0"); }
-// 패널티는 숙제함(연결돼 있으면)에도 하루치 개수로 보내요. 같은 날 다시 보내면 덮어써요.
-async function syncPen(env, st, date) {
-  if (!st.hb) return "nolink";
-  const conf = await hbConf(env); if (!conf.url || !conf.key) return "nolink";
-  const r = await one(env, "SELECT COUNT(*) AS n FROM pens WHERE sid=? AND date=?", st.id, date);
-  try { await hbFetch(env, "/api/link/points", { src: "cm", items: [{ sid: st.hb, delta: -((r && r.n) || 0), reason: "패널티", ref: `cm:pen:${st.id}:${date}` }] }, conf); return "ok"; }
-  catch { return "fail"; }
 }
 
 /* ---------- permission helpers ---------- */
@@ -1103,57 +1093,6 @@ async function api(req, env, path) {
     const c = await one(env, "SELECT * FROM classes WHERE id=?", st.cls);
     const sms = await setAttend(env, me, st, c, b.date, ATT[b.att] ? b.att : null, b.hold);
     return json({ ok: true, sms });
-  }
-  /* ----- 학생증 찍기 (바코드 스캐너) ----- */
-  // 반·담당 선생님 상관없이 누구든 찍을 수 있어요. 찍으면 학생만 보여 줘요 (출석은 아이들이 직접 해요).
-  if (path === "/api/scan" && M === "POST") {
-    const b = await body(), code = digits(b.code), date = today();
-    if (code.length < 6) return json({ step: "unknown", code });
-    const st = await one(env, "SELECT * FROM students WHERE hbcode=? AND active=1", code);
-    if (!st) return json({ step: "unknown", code });
-    return json({ step: "student", justAtt: "", ...(await scanPanel(env, st, date)) });
-  }
-  if (path === "/api/scan/hw" && M === "POST") {
-    const b = await body(), date = today(), hw = HW[b.hwprev] ? b.hwprev : null;
-    const st = await one(env, "SELECT * FROM students WHERE id=? AND active=1", String(b.sid || ""));
-    if (!st) return fail(404, "학생을 찾지 못했어요. 다시 찍어 주세요.");
-    await run(env, "INSERT INTO records (sid, date, cls, att, hwprev, by, at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(sid, date) DO UPDATE SET hwprev=excluded.hwprev, by=excluded.by, at=excluded.at",
-      st.id, date, st.cls || null, null, hw, me.name, Date.now());
-    const only = new Set([st.id]);
-    for (const k of ["daily", "missing", "warn"]) if (await hasMsgs(env, k, date)) await compose(env, k, date, { only });
-    return json({ ok: true, ...(await scanPanel(env, st, date)) });
-  }
-  if (path === "/api/scan/pen" && M === "POST") {
-    const b = await body(), date = today();
-    const st = await one(env, "SELECT * FROM students WHERE id=? AND active=1", String(b.sid || ""));
-    if (!st) return fail(404, "학생을 찾지 못했어요. 다시 찍어 주세요.");
-    if (b.op === "undo") {
-      const last = await one(env, "SELECT id FROM pens WHERE sid=? AND date=? ORDER BY at DESC LIMIT 1", st.id, date);
-      if (!last) return fail(400, "오늘 준 패널티가 없어요.");
-      await run(env, "DELETE FROM pens WHERE id=?", last.id);
-    } else await run(env, "INSERT INTO pens (id, sid, date, by, at) VALUES (?,?,?,?,?)", rand(), st.id, date, me.name, Date.now());
-    const hb = await syncPen(env, st, date);
-    return json({ ok: true, hb, ...(await scanPanel(env, st, date)) });
-  }
-  // 칭찬·수업완료 별 1개 → 숙제함 별 보상판에 바로 쌓여요 (수업완료는 숙제함에서 하루 한 번만 받아요)
-  if (path === "/api/scan/star" && M === "POST") {
-    const b = await body(), date = today(), kind = b.kind === "lesson" ? "lesson" : b.kind === "praise" ? "praise" : "";
-    if (!kind) bad("칭찬·수업완료 중에서 골라 주세요.");
-    const st = await one(env, "SELECT * FROM students WHERE id=? AND active=1", String(b.sid || ""));
-    if (!st) return fail(404, "학생을 찾지 못했어요. 다시 찍어 주세요.");
-    if (!st.hb) return fail(400, "숙제함과 짝지어지지 않은 학생이라 별을 줄 수 없어요. 관리 → 숙제함 연결에서 \"학생 짝짓기\"를 눌러 주세요.");
-    const star = await hbFetch(env, "/api/link/star", { sid: st.hb, kind });
-    return json({ ok: true, star, ...(await scanPanel(env, st, date)) });
-  }
-  if (path === "/api/scan/today" && M === "GET") {
-    const date = today();
-    const rows = await all(env, `SELECT st.id AS sid, st.name, c.name AS cname, r.att, r.hwprev,
-        (SELECT COUNT(*) FROM pens p WHERE p.sid=st.id AND p.date=?) AS pen,
-        MAX(COALESCE(r.at, 0), COALESCE((SELECT MAX(at) FROM pens p WHERE p.sid=st.id AND p.date=?), 0)) AS last
-      FROM students st LEFT JOIN records r ON r.sid=st.id AND r.date=? LEFT JOIN classes c ON c.id=st.cls
-      WHERE st.active=1 AND st.hbcode IS NOT NULL AND (r.att IS NOT NULL OR r.hwprev IS NOT NULL OR EXISTS (SELECT 1 FROM pens p WHERE p.sid=st.id AND p.date=?))
-      ORDER BY last DESC LIMIT 60`, date, date, date, date);
-    return json({ date, rows });
   }
   if (path === "/api/media" && M === "POST") {
     if (!env.MEDIA) return fail(400, "사진 저장 공간이 연결되지 않았어요.");
@@ -1550,6 +1489,7 @@ async function api(req, env, path) {
       const sent = await sendOne(env, b.phone, r.text, s.academy, { pfId: s.pfId, templateId: a.id, variables: r.vars });
       return json({ ...sent, vars: r.vars, notes, msg: sent.ok ? undefined : sent.msg + (notes.length ? " / 템플릿 가져오기: " + notes.join(" / ") : "") });
     }
+    if (s.smsOff) return json({ ok: false, msg: "'알림톡만 보내기'가 켜져 있어서 테스트 문자는 보내지 않아요. 발송 방식의 메시지 종류별 '알림톡 테스트'로 확인해 주세요." });
     return json(await sendOne(env, b.phone, `[${s.academy}] 수업 관리 앱 테스트 문자예요. 이 문자가 보이면 연결 성공!`, s.academy));
   }
 
@@ -1805,6 +1745,7 @@ async function api(req, env, path) {
     if (n.sendTime <= n.composeTime) bad("발송 시간은 미리보기 시간보다 늦어야 해요.");
     // fields a form didn't send keep their saved value
     n.channel = b.channel === undefined ? s.channel : b.channel === "ata" ? "ata" : "sms";
+    n.smsOff = b.smsOff === undefined ? !!s.smsOff : !!b.smsOff;
     n.pfId = b.pfId === undefined ? s.pfId : clip(b.pfId, 60).replace(/\s/g, "");
     for (const key of ["ata", "ata2"]) {
       if (b[key] === undefined) { n[key] = s[key] || {}; continue; }

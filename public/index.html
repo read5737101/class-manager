@@ -125,28 +125,6 @@ td{word-break:keep-all}td b{white-space:nowrap}
 .err{color:var(--bad);font-size:14px;margin:8px 0 0;min-height:1em}
 .paste{width:100%;min-height:140px;border:1.5px solid var(--line);border-radius:10px;padding:9px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
 @media (max-width:640px){.grid{grid-template-columns:minmax(0,1fr)}.lesson .row{grid-template-columns:minmax(0,1fr)}.lesson .row label{padding-top:0}}
-/* ----- 학생증 찍기 ----- */
-.scan{max-width:640px;margin:0 auto;display:grid;gap:14px}
-.scbox{border-radius:18px;padding:26px 22px;min-height:230px;display:grid;align-content:center;justify-items:center;text-align:center;gap:8px;background:#fff;border:2px dashed var(--line);transition:background .15s}
-.scbox .big{font-size:40px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
-.scbox .mid{font-size:22px;font-weight:700}
-.scbox .sm{font-size:15px;color:var(--ink2)}
-.scbox.ok{background:var(--go-bg);border:2px solid var(--go)}.scbox.ok .mid{color:var(--go)}
-.scbox.late{background:var(--warn-bg);border:2px solid var(--warn)}.scbox.late .mid{color:var(--warn)}
-.scbox.bad{background:var(--bad-bg);border:2px solid var(--bad)}.scbox.bad .mid{color:var(--bad)}
-.scbox.dup{background:#F1F2F4;border:2px solid #C9CDD4}
-.scbox.hw{background:#fff;border:2px solid var(--ink)}
-.scmode{display:flex;align-items:center;gap:10px;justify-content:center;border-radius:12px;padding:10px 14px;font-weight:800;font-size:17px;background:var(--go-bg);color:var(--go);border:2px solid var(--go)}
-.scmode.hide{display:none}
-.scbox .hwq{font-size:15px;color:var(--ink2);background:var(--paper);border-radius:10px;padding:8px 12px;max-width:100%;overflow-wrap:anywhere}
-.scbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%;margin-top:6px}
-.scbtns button{min-height:64px;font-size:20px;font-weight:800;border-radius:14px;border:2px solid var(--line);background:#fff;cursor:pointer}
-.scbtns button[data-hw=done].on,.scbtns button[data-hw=done]:hover{background:var(--go);border-color:var(--go);color:#fff}
-.scbtns button[data-hw=part].on,.scbtns button[data-hw=part]:hover{background:var(--warn);border-color:var(--warn);color:#fff}
-.scbtns button[data-hw=none].on,.scbtns button[data-hw=none]:hover{background:var(--bad);border-color:var(--bad);color:#fff}
-.scin{display:flex;gap:8px;align-items:center}
-.scin input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font-size:18px;letter-spacing:.15em;font-variant-numeric:tabular-nums}
-.scin input::placeholder{letter-spacing:0;font-size:15px}
 .moodhint{font-size:11px;color:var(--ink2);margin-left:6px}
 .seg.ev[data-ev="mood"] button.on[data-v="g"]{background:#1E9E4A;border-color:#1E9E4A;color:#fff}
 .seg.ev[data-ev="mood"] button.on[data-v="o"]{background:#E08A00;border-color:#E08A00;color:#fff}
@@ -157,18 +135,6 @@ td{word-break:keep-all}td b{white-space:nowrap}
 .stcard h3{margin:0 0 4px;font-size:16px}
 .stnum{font-size:26px;font-weight:800}
 .stnames{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.scin input:focus{outline:3px solid var(--go);outline-offset:1px}
-.sclist{display:grid;gap:6px}
-.sclist div{display:flex;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px}
-.sclist div b{margin-right:auto}
-.scbox .row1{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
-.scbox .att{font-size:15px;font-weight:700;border-radius:999px;padding:3px 12px}
-.scbox .att.in{background:var(--go-bg);color:var(--go)}.scbox .att.late{background:var(--warn-bg);color:var(--warn)}.scbox .att.out{background:var(--bad-bg);color:var(--bad)}
-.scbox .lbl{font-size:13px;font-weight:700;color:var(--mute);margin-top:10px;letter-spacing:.04em}
-.scpen{display:flex;gap:10px;align-items:center;justify-content:center;width:100%;margin-top:4px;flex-wrap:wrap}
-.scpen .cnt{font-size:16px;color:var(--ink2)}.scpen .cnt b{font-size:22px;color:var(--bad)}
-.scpen .add{min-height:56px;padding:0 22px;font-size:18px;font-weight:800;border-radius:14px;border:2px solid var(--bad);background:#fff;color:var(--bad);cursor:pointer}
-.scpen .add:hover{background:var(--bad);color:#fff}
 </style>
 </head>
 <body>
@@ -297,9 +263,9 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.30 컨디션 신호등·현황판";
+const APP_VER = "v11.32 알림톡만 보내기";
 function shell() {
-  const tabs = [["day", "오늘 수업"], ["scan", "학생증 찍기"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
+  const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
     <div class="tabs">${tabs.map(([k, v]) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${v}</button>`).join("")}</div></div><main id="main"></main>`;
   $("#lo").onclick = async () => { await flushSaves(); logout(); };
@@ -308,7 +274,7 @@ function shell() {
   render();
 }
 // leaving 오늘 수업 (other tab, other date) first finishes any pending auto-save, so nothing typed is lost
-async function render() { await flushSaves(); ({ day: renderDay, scan: renderScan, msgs: renderMsgs, missing: renderMissing, status: renderStatus, manage: renderManage, sent: renderSent, gb: renderGb })[S.tab](); }
+async function render() { await flushSaves(); ({ day: renderDay, msgs: renderMsgs, missing: renderMissing, status: renderStatus, manage: renderManage, sent: renderSent, gb: renderGb })[S.tab](); }
 function dateBar(extra = "") {
   return `<div class="datebar"><button class="ib" data-dd="-1" aria-label="전날">‹</button><span class="d">${dlabel(S.date)}</span><button class="ib" data-dd="1" aria-label="다음날">›</button>
     <input type="date" id="dpick" value="${S.date}">${S.date !== S.today ? `<button class="btn sm" id="dtoday">오늘로</button>` : ""}<span class="sp"></span>${extra}</div>`;
@@ -317,114 +283,6 @@ function bindDate() {
   $$("[data-dd]").forEach((b) => (b.onclick = () => { S.date = addDays(S.date, +b.dataset.dd); render(); }));
   $("#dpick").onchange = (e) => { if (e.target.value) { S.date = e.target.value; render(); } };
   const t = $("#dtoday"); if (t) t.onclick = () => { S.date = S.today; render(); };
-}
-
-/* ---------------- 학생증 찍기 ---------------- */
-// USB·블루투스 바코드 스캐너는 키보드처럼 숫자를 치고 Enter를 눌러요. 이 화면은 입력 칸을 늘 켜 두고 그걸 받아요.
-let scanT = null, scanAudio = null;
-function beep(ok) { try { scanAudio = scanAudio || new (window.AudioContext || window.webkitAudioContext)(); const n = scanAudio.currentTime; (ok ? [[1046, 0], [1568, .09]] : [[220, 0], [196, .16]]).forEach(([f, d]) => { const o = scanAudio.createOscillator(), g = scanAudio.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, n + d); g.gain.linearRampToValueAtTime(.2, n + d + .02); g.gain.exponentialRampToValueAtTime(.001, n + d + .22); o.connect(g).connect(scanAudio.destination); o.start(n + d); o.stop(n + d + .25); }); } catch {} }
-const scanIdle = () => `<div class="big">🪪</div><div class="mid">학생증을 찍어 주세요</div><div class="sm">찍으면 학생 이름만 떠요 (출석은 체크하지 않아요)<br>이어서 명령 카드(완료·미흡·미제출·패널티·칭찬·수업완료)를 찍으면 바로 처리돼요</div>`;
-function scanShow(cls, html, ms) { const b = $("#scbox"); if (!b) return; clearTimeout(scanT); b.className = "scbox " + cls; b.innerHTML = html; scanT = setTimeout(() => { scanCur = null; const x = $("#scbox"); if (x) { x.className = "scbox"; x.innerHTML = scanIdle(); } }, ms || 90000); }
-const ATT_T = { in: "출석", late: "지각", out: "결석" }, HW_T = { done: "완료", part: "미흡", none: "미제출" };
-let scanCur = null;
-/* 명령 바코드: 학생증(8자리)과 겹치지 않게 6자리 7700xx를 써요. 서버로 보내지 않고 이 화면에서 바로 처리해요. */
-const SCMD = { "770101": ["hw", "done", "숙제 완료"], "770102": ["hw", "part", "숙제 미흡"], "770103": ["hw", "none", "숙제 미제출"], "770201": ["pen", "add", "패널티 +1"], "770202": ["pen", "undo", "패널티 취소"], "770301": ["star", "praise", "칭찬 ⭐+1"], "770302": ["star", "lesson", "수업완료 ⭐+1"] };
-// 칭찬·수업완료 별은 숙제함 별 보상판에 쌓여요
-async function giveStar(sid, kind) {
-  const r = await api("/api/scan/star", { sid, kind }), s = r.star || {};
-  if (s.dup) { beep(false); drawPanel(r, "late"); toast(`${r.name} · 오늘 수업완료 별은 이미 받았어요 (누적 ⭐${s.total})`); }
-  else { beep(true); drawPanel(r, "ok"); toast(`${r.name} ${SCMD[kind === "lesson" ? "770302" : "770301"][2]} · 누적 ⭐${s.total}`); }
-  if (scanCur) scanCur.star = s;
-  return r;
-}
-const C128=[1740,1644,1638,1176,1164,1100,1224,1220,1124,1608,1604,1572,1436,1244,1230,1484,1260,1254,1650,1628,1614,1764,1652,1902,1868,1836,1830,1892,1844,1842,1752,1734,1590,1304,1112,1094,1416,1128,1122,1672,1576,1570,1464,1422,1134,1496,1478,1142,1910,1678,1582,1768,1762,1774,1880,1862,1814,1896,1890,1818,1914,1602,1930,1328,1292,1200,1158,1068,1062,1424,1412,1232,1218,1076,1074,1554,1616,1978,1556,1146,1340,1212,1182,1508,1268,1266,1956,1940,1938,1758,1782,1974,1400,1310,1118,1512,1506,1960,1954,1502,1518,1886,1966,1668,1680,1692,6379];
-function barcodeBits(d){d=String(d).replace(/\D/g,"");if(d.length%2)d="0"+d;const v=[105];for(let i=0;i<d.length;i+=2)v.push(+d.slice(i,i+2));let s=v[0];for(let i=1;i<v.length;i++)s+=i*v[i];v.push(s%103,106);return v.map(x=>C128[x].toString(2)).join("")}
-function cmdSVG(code) { const b = barcodeBits(code), q = 12; let r = "", i = 0; while (i < b.length) { if (b[i] === "1") { let j = i; while (b[j] === "1") j++; r += `<rect x="${i + q}" y="0" width="${j - i}" height="50"/>`; i = j; } else i++; } return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${b.length + q * 2} 50" preserveAspectRatio="none" shape-rendering="crispEdges">${r}</svg>`; }
-function printCmds() {
-  const col = { done: "#1E9E4A", part: "#E08A00", none: "#D93025", add: "#D93025", undo: "#5F6673", praise: "#C99400", lesson: "#2F6FDE" };
-  const card = (c) => { const [, v, t] = SCMD[c]; return `<div class="cd" style="border-color:${col[v]}"><div class="t" style="color:${col[v]}">${t}</div><div class="bc">${cmdSVG(c)}</div></div>`; };
-  const w = window.open("", "_blank"); if (!w) { toast("팝업이 막혔어요. 팝업을 허용해 주세요."); return; }
-  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>명령 바코드</title><style>
-    @page{size:A4;margin:12mm}body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;margin:0;color:#111}
-    h1{font-size:18px;margin:0 0 4px}p{margin:0 0 10px;font-size:12px;color:#555}
-    .g{display:grid;grid-template-columns:1fr 1fr;gap:8mm}.cd{border:3px solid;border-radius:4mm;padding:5mm 6mm;break-inside:avoid;text-align:center}
-    .t{font-size:24px;font-weight:800;margin-bottom:3mm}.bc svg{width:100%;height:22mm;display:block}
-    @media screen{body{padding:20px;max-width:800px;margin:auto}}</style></head><body>
-    <h1>숙제·패널티·별 명령 바코드</h1><p>학생증을 찍고 → 아래 카드를 찍으면 그 학생에게 바로 처리돼요. 칭찬·수업완료 별은 숙제함 별 보상판에 쌓여요. 잘라서 스캐너 옆에 붙여 두세요.</p>
-    <div class="g">${["770101", "770102", "770103", "770201", "770202", "770301", "770302"].map(card).join("")}<div></div></div>
-    <script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);
-  w.document.close();
-}
-async function runCmd(code) {
-  const [kind, v, label] = SCMD[code];
-  if (!scanCur) { beep(false); scanShow("bad", `<div class="mid">먼저 학생증을 찍어 주세요</div><div class="sm">${label} 카드는 학생증을 찍은 다음에 찍어요</div>`, 4000); return; }
-  try {
-    if (kind === "hw") { const r = await api("/api/scan/hw", { sid: scanCur.sid, hwprev: v }); beep(true); drawPanel(r, v === "done" ? "ok" : v === "part" ? "late" : "bad"); toast(`${r.name} ${label}`); }
-    else if (kind === "star") await giveStar(scanCur.sid, v);
-    else { const r = await api("/api/scan/pen", { sid: scanCur.sid, op: v }); beep(v !== "add"); drawPanel(r, v === "add" ? "bad" : "hw"); toast(`${r.name} ${label}` + (r.hb === "fail" ? " · 숙제함에는 보내지 못했어요" : "")); }
-    scanList();
-  } catch (e) { beep(false); toast(e.message); }
-}
-function drawPanel(r, flash) {
-  scanCur = r;
-  const att = r.att ? `<span class="att ${r.att}">${ATT_T[r.att] || r.att}${r.justAtt ? " ✓ 방금 " + esc(r.now) : r.attAt ? " · " + esc(r.attAt) : ""}</span>` : "";
-  const hb = (v) => `<button type="button" data-hw="${v}" class="${r.hwprev === v ? "on" : ""}">${HW_T[v]}</button>`;
-  scanShow(flash || "hw", `<div class="big">${esc(r.name)}</div>
-    <div class="row1">${r.cls ? `<span class="sm">${esc(r.cls)}${r.time ? " · " + esc(r.time) : ""}</span>` : ""}${att}</div>
-    <div class="lbl">숙제</div>${r.hwText ? `<div class="hwq">지난 숙제: ${esc(r.hwText)}</div>` : ""}
-    <div class="scbtns">${hb("done")}${hb("part")}${hb("none")}</div>
-    <div class="lbl">패널티</div>
-    <div class="scpen"><span class="cnt">오늘 <b>${r.penToday}</b> · 누적 ${r.penTotal}</span><button type="button" class="add" data-pen="add">패널티 +1</button>${r.penToday ? `<button type="button" class="btn sm" data-pen="undo">방금 것 취소</button>` : ""}</div>
-    <div class="lbl">별 (숙제함 보상판)</div>
-    <div class="scpen">${r.star ? `<span class="cnt">누적 <b>⭐${r.star.total}</b> · 보상판 ${r.star.board}/${r.star.goal}</span>` : ""}<button type="button" class="btn sm" data-star="praise">칭찬 ⭐+1</button><button type="button" class="btn sm" data-star="lesson">수업완료 ⭐+1</button></div>
-    <button type="button" class="btn sm" data-close style="margin-top:8px">닫기</button>`);
-}
-async function renderScan() {
-  const m = $("#main");
-  m.innerHTML = `<div class="scan">
-    <div class="scbox" id="scbox" aria-live="polite">${scanIdle()}</div>
-    <div class="scin"><input id="scin" inputmode="numeric" autocomplete="off" placeholder="스캐너가 안 되면 번호 8자리 입력 후 Enter" aria-label="학생증 번호"><button class="btn" id="scgo">확인</button></div>
-    <p class="sub" style="margin:0;color:var(--mute);font-size:13px">이 화면을 켜 둔 채로 스캐너를 쓰세요. 찍으면 학생만 떠요(출석은 아이들이 직접). 학생증 → 명령 카드 순서로 찍으면 키보드·마우스 없이 처리돼요.</p>
-    <div><button class="btn" id="scprint">🖨️ 명령 바코드 인쇄</button></div>
-    <h3 style="margin:10px 0 0;font-size:16px">오늘 기록</h3><div class="sclist" id="sclist"><p class="empty" style="margin:0">아직 없어요</p></div></div>`;
-  const inp = $("#scin");
-  const go = () => { const v = inp.value.replace(/\D/g, ""); inp.value = ""; if (v) doScan(v); };
-  // 스캐너가 Enter를 안 보내도 숫자가 다 들어오면(학생증 8자리, 명령 카드 6자리) 잠깐 뒤 바로 찾아요
-  let autoT = null;
-  inp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); clearTimeout(autoT); go(); } });
-  inp.addEventListener("input", () => { clearTimeout(autoT); const v = inp.value.replace(/\D/g, ""); if (v.length >= 8 || SCMD[v]) autoT = setTimeout(go, 250); });
-  $("#scgo").onclick = go;
-  $("#scprint").onclick = printCmds;
-  inp.focus();
-  // 버튼을 누른 뒤에도 스캐너 입력이 이 칸으로 오도록 다시 맞춰요
-  m.addEventListener("click", (e) => { if (!e.target.closest("input,select,textarea")) setTimeout(() => { const x = $("#scin"); if (x && S.tab === "scan") x.focus({ preventScroll: true }); }, 0); });
-  $("#scbox").addEventListener("click", async (e) => {
-    if (e.target.closest("[data-close]")) { scanCur = null; scanShow("", scanIdle()); return; }
-    const hw = e.target.closest("[data-hw]"), pen = e.target.closest("[data-pen]"), star = e.target.closest("[data-star]");
-    if ((!hw && !pen && !star) || !scanCur) return;
-    const sid = scanCur.sid; $$("#scbox button").forEach((x) => (x.disabled = true));
-    try {
-      if (star) await giveStar(sid, star.dataset.star);
-      else if (hw) { const v = scanCur.hwprev === hw.dataset.hw ? "" : hw.dataset.hw; const r = await api("/api/scan/hw", { sid, hwprev: v }); beep(true); drawPanel(r); toast(v ? `${r.name} 숙제 ${HW_T[v]}` : "숙제 체크를 지웠어요"); }
-      else { const r = await api("/api/scan/pen", { sid, op: pen.dataset.pen }); beep(pen.dataset.pen !== "add"); drawPanel(r, pen.dataset.pen === "add" ? "bad" : "hw"); toast((pen.dataset.pen === "add" ? `${r.name} 패널티 +1` : "패널티를 하나 취소했어요") + (r.hb === "fail" ? " · 숙제함에는 보내지 못했어요" : "")); }
-      scanList();
-    } catch (err) { toast(err.message); $$("#scbox button").forEach((x) => (x.disabled = false)); }
-  });
-  scanList();
-}
-async function doScan(code) {
-  if (SCMD[code]) return runCmd(code);
-  let r;
-  try { r = await api("/api/scan", { code }); } catch (e) { beep(false); scanShow("bad", `<div class="mid">${esc(e.message)}</div>`, 5000); return; }
-  if (r.step === "unknown") { beep(false); scanCur = null; scanShow("bad", `<div class="mid">등록되지 않은 학생증이에요</div><div class="sm">번호 ${esc(r.code)} · 관리 → 숙제함 연결에서 "학생 짝짓기"를 눌러 주세요</div>`, 6000); return; }
-  beep(true); drawPanel(r, "hw"); scanList();
-}
-async function scanList() {
-  const host = $("#sclist"); if (!host) return;
-  let d; try { d = await api("/api/scan/today"); } catch { return; }
-  if (!$("#sclist")) return;
-  const A = { in: ["출석", "go"], late: ["지각", "warn"], out: ["결석", "bad"] }, H = { done: ["숙제 완료", "go"], part: ["숙제 미흡", "warn"], none: ["숙제 미제출", "bad"] };
-  host.innerHTML = d.rows.length ? d.rows.map((r) => `<div><b>${esc(r.name)}</b><span style="color:var(--mute);font-size:13px">${esc(r.cname || "")}</span>${A[r.att] ? `<span class="tag ${A[r.att][1]}">${A[r.att][0]}</span>` : ""}${H[r.hwprev] ? `<span class="tag ${H[r.hwprev][1]}">${H[r.hwprev][0]}</span>` : ""}${r.pen ? `<span class="tag bad">패널티 ${r.pen}</span>` : ""}</div>`).join("") : `<p class="empty" style="margin:0">아직 없어요</p>`;
 }
 
 /* ---------------- 오늘 수업 ---------------- */
@@ -1451,9 +1309,10 @@ async function renderManage() {
       <p class="sub">한 줄에 한 문장씩 써 주세요. 학생·날짜마다 다른 문장이 골라져서 매일 똑같지 않아요. {학생명} {학원}을 넣을 수 있어요.</p>
       <div class="grid">${PHR.map(([k, l]) => `<div class="f"><label>${l}</label><textarea id="s_p_${k}" class="paste" style="font-family:inherit;font-size:13px;min-height:96px">${esc((D.settings.phr[k] || []).join("\n"))}</textarea></div>`).join("")}</div>
       <button class="btn dark" id="ssave">메시지 설정 저장</button></div>
-    <div class="sec"><h3>발송 방식</h3><p class="sub">문자는 문구를 자유롭게 고칠 수 있어요. 카카오 알림톡은 카카오에서 승인받은 문구 그대로 가고, 실패하면 같은 내용이 문자로 대신 가요.</p>
+    <div class="sec"><h3>발송 방식</h3><p class="sub">문자는 문구를 자유롭게 고칠 수 있어요. 카카오 알림톡은 카카오에서 승인받은 문구 그대로 가고, 실패하면 같은 내용이 문자로 대신 가요. ('알림톡만 보내기'를 켜면 문자로 가지 않아요)</p>
       <div class="seg" id="chan" style="margin-bottom:12px"><button type="button" data-ch="sms" class="${D.settings.channel !== "ata" ? "on" : ""}">문자 (SMS·LMS)</button><button type="button" data-ch="ata" class="${D.settings.channel === "ata" ? "on" : ""}">카카오 알림톡</button></div>
       <div id="ataBox" ${D.settings.channel === "ata" ? "" : "hidden"}>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:12px;font-weight:700"><input type="checkbox" id="smsoff" ${D.settings.smsOff ? "checked" : ""} style="margin-top:3px"> <span>알림톡만 보내기 (문자 대체발송 끄기)<br><small style="font-weight:400;color:var(--mute)">솔라피 API Key에 문자 발송 권한 없이 알림톡 권한만 있을 때 켜 주세요. 알림톡이 실패해도 문자로 대신 가지 않고, 템플릿이 없는 종류는 보내지 않아요.</small></span></label>
         <div class="f"><label for="pf">카카오 채널 ID (pfId)</label><input id="pf" value="${esc(D.settings.pfId || "")}" placeholder="KA01PF…"><small>솔라피 → 카카오 채널 관리에서 복사해요.</small></div>
         <div class="f" style="margin-top:12px"><label>기본으로 보낼 형태</label>
           <div class="seg" id="sty"><button type="button" data-sty="basic" class="${D.settings.style !== "cushion" ? "on" : ""}">기본형 알림톡</button><button type="button" data-sty="cushion" class="${D.settings.style === "cushion" ? "on" : ""}">쿠션멘트형 알림톡</button></div>
@@ -1562,13 +1421,13 @@ function bindManage() {
   $$("[data-atadel]").forEach((b) => (b.onclick = async () => {
     const x = b.dataset.atadel; if (!confirm("이 알림톡 템플릿을 앱에서 지울까요?\n(솔라피에 등록된 템플릿은 그대로 있어요. 이 종류는 문자나 다른 형태로 가요.)")) return;
     $(`[data-ataid="${x}"]`).value = ""; $(`[data-atabody="${x}"]`).value = "";
-    try { const r = await api("/api/settings", { ...S.settings, channel: $("#chan .on").dataset.ch, pfId: $("#pf").value, ata: readAta("basic"), ata2: readAta("cushion"), style: $("#sty .on").dataset.sty }); S.settings = r.settings; D.settings = r.settings; toast("지웠어요"); renderManage(); } catch (e) { toast(e.message); }
+    try { const r = await api("/api/settings", { ...S.settings, channel: $("#chan .on").dataset.ch, pfId: $("#pf").value, ata: readAta("basic"), ata2: readAta("cushion"), style: $("#sty .on").dataset.sty, smsOff: !!($("#smsoff") && $("#smsoff").checked) }); S.settings = r.settings; D.settings = r.settings; toast("지웠어요"); renderManage(); } catch (e) { toast(e.message); }
   }));
   $$("#sty button").forEach((b) => (b.onclick = () => $$("#sty button").forEach((x) => x.classList.toggle("on", x === b))));
   $$("[data-atasug]").forEach((b) => (b.onclick = () => { const x = b.dataset.atasug, [k, st] = x.split("."), t = $(`[data-atabody="${x}"]`); if (t.value.trim() && !confirm("지금 내용을 추천 문구로 바꿀까요?")) return; t.value = ataSuggest(k, st); t.oninput(); }));
   const chs = $("#chsave");
   if (chs) chs.onclick = async () => {
-    try { const r = await api("/api/settings", { ...S.settings, channel: $("#chan .on").dataset.ch, pfId: $("#pf").value, ata: readAta("basic"), ata2: readAta("cushion"), style: $("#sty .on").dataset.sty }); S.settings = r.settings; D.settings = r.settings; toast(r.notes && r.notes.length ? "저장했어요. 확인이 필요한 템플릿: " + r.notes.join(" / ") : "저장했어요. 승인된 템플릿 문구를 솔라피에서 가져와 맞췄어요"); renderManage(); } catch (e) { toast(e.message); }
+    try { const r = await api("/api/settings", { ...S.settings, channel: $("#chan .on").dataset.ch, pfId: $("#pf").value, ata: readAta("basic"), ata2: readAta("cushion"), style: $("#sty .on").dataset.sty, smsOff: !!($("#smsoff") && $("#smsoff").checked) }); S.settings = r.settings; D.settings = r.settings; toast(r.notes && r.notes.length ? "저장했어요. 확인이 필요한 템플릿: " + r.notes.join(" / ") : "저장했어요. 승인된 템플릿 문구를 솔라피에서 가져와 맞췄어요"); renderManage(); } catch (e) { toast(e.message); }
   };
   $$("[data-atago]").forEach((b) => (b.onclick = async () => {
     const x = b.dataset.atago, [k, st] = x.split(".");
