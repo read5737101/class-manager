@@ -281,7 +281,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.56 오늘 수업 빠르게";
+const APP_VER = "v11.57 엑셀 저장 결과 안내";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -406,13 +406,13 @@ async function importDay() {
     <div id="xi_r" style="font-size:14px;margin-top:8px"></div>
     <div class="bar" style="margin-top:10px"><button class="btn" id="xi_x">닫기</button><span class="sp"></span><button class="btn dark" id="xi_go" disabled>저장하기</button></div>`);
   $("#xi_x").onclick = closeModal;
-  let ready = [], fresh = [], classes = [];
+  let ready = [], fresh = [], classes = [], known = [];
   $("#xi_f").onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     const out = $("#xi_r"); out.textContent = "읽는 중…"; $("#xi_go").disabled = true; ready = []; fresh = [];
     let rows, students;
     let left = new Set();
-    try { rows = await fileRows(f); const su = await api("/api/setup"); students = su.students; classes = su.classes || []; left = new Set((su.left || []).map(nmFull)); } catch (x) { out.innerHTML = `<span style="color:var(--bad)">파일을 읽지 못했어요: ${esc(x.message)}</span>`; return; }
+    try { rows = await fileRows(f); const su = await api("/api/setup"); students = su.students; known = students; classes = su.classes || []; left = new Set((su.left || []).map(nmFull)); } catch (x) { out.innerHTML = `<span style="color:var(--bad)">파일을 읽지 못했어요: ${esc(x.message)}</span>`; return; }
     const hi = rows.findIndex((r) => r.some((c) => /이름|성명/.test(nmFull(c))));
     if (hi < 0) { out.innerHTML = `<span style="color:var(--bad)">"학생이름" 제목 칸을 찾지 못했어요. 첫 줄에 제목이 있는지 확인해 주세요.</span>`; return; }
     const col = {}; rows[hi].forEach((c, i) => { const t = nmFull(c); if (!t) return; const k = XL_COLS.find(([key, re]) => col[key] == null && re.test(t)); if (k) col[k[0]] = i; });
@@ -478,12 +478,13 @@ async function importDay() {
   $("#xi_go").onclick = async () => {
     const btn = $("#xi_go"); btn.disabled = true; btn.textContent = "저장 중…";
     try {
-      let saved = 0, skipped = [], dates = new Set(), made = 0;
+      let saved = 0, skipped = [], dates = new Set(), made = 0, newNoPhone = [];
       const pickFresh = fresh.filter((y, i) => { const c = $(`[data-fresh="${i}"]`); return c && c.checked; });
       let rowsAll = ready;
       if (pickFresh.length) {
         const r = await api("/api/import/students", { cls: $("#xi_cls").value, students: pickFresh.map((y) => ({ name: y.name, phone: y.phone })) });
         const idOf = new Map(r.students.map((x) => [nmFull(x.name), x.id])); made = r.students.filter((x) => x.made).length;
+        newNoPhone = r.students.filter((x) => x.made && !x.phone).map((x) => x.name);
         rowsAll = ready.concat(pickFresh.flatMap((y) => y.rows.map((x) => ({ ...x, sid: idOf.get(nmFull(y.name)) }))).filter((x) => x.sid));
       }
       const ready_ = rowsAll;
@@ -492,7 +493,18 @@ async function importDay() {
         saved += r.saved; skipped = skipped.concat(r.skipped); r.dates.forEach((d) => dates.add(d));
       }
       closeModal();
-      toast(`${saved}명 저장했어요${made ? ` (새 학생 ${made}명 등록)` : ""}${skipped.length ? ` · 건너뜀 ${skipped.length}명: ${skipped.slice(0, 5).join(", ")}` : ""}`);
+      // 저장 결과: 저장 안 된 학생, 학부모 번호가 없어 메시지가 안 가는 학생을 선생님이 바로 알 수 있게 창으로 보여 줘요
+      const notSaved = [...fresh.filter((y) => !pickFresh.includes(y)).map((y) => `${y.name} (${S.me.role === "director" ? "새 학생 등록을 체크하지 않음" : "새 학생 — 원장님 등록 필요"})`), ...skipped];
+      const noPhone = [...new Set([...ready.map((x) => known.find((s) => s.id === x.sid)).filter((s) => s && !s.phone).map((s) => s.name), ...newNoPhone])];
+      if (notSaved.length || noPhone.length) {
+        modal(`<h3 style="margin:0 0 8px">저장했어요 — 확인이 필요한 학생이 있어요</h3>
+          <p style="margin:0 0 10px">${saved}명 저장${made ? ` (새 학생 ${made}명 등록)` : ""}</p>
+          ${notSaved.length ? `<div style="padding:10px 12px;border-radius:10px;background:var(--bad-bg);margin-bottom:8px"><b style="color:var(--bad)">저장되지 않은 학생 ${notSaved.length}명</b><div style="font-size:14px;margin-top:4px">${notSaved.map(esc).join("<br>")}</div>
+            <div style="font-size:12px;color:var(--ink2);margin-top:6px">원장님이 관리 → 학생에서 등록한 뒤, 같은 엑셀 파일을 다시 올리면 저장돼요.</div></div>` : ""}
+          ${noPhone.length ? `<div style="padding:10px 12px;border-radius:10px;background:var(--warn-bg)"><b style="color:var(--warn)">학부모 번호가 없는 학생 ${noPhone.length}명</b> — 기록은 저장됐지만 학부모님께 메시지가 가지 않아요<div style="font-size:14px;margin-top:4px">${noPhone.map(esc).join(", ")}</div>
+            <div style="font-size:12px;color:var(--ink2);margin-top:6px">${S.me.role === "director" ? "관리 → 학생 → 수정에서 학부모 번호를 넣어 주세요." : "원장님께 학부모 번호 등록을 부탁드려요."} 번호를 넣은 뒤 학부모 메시지 탭에서 미리보기를 다시 만들면 돼요.</div></div>` : ""}
+          <div class="bar" style="margin-top:12px"><span class="sp"></span><button class="btn dark" onclick="closeModal()">확인</button></div>`);
+      } else toast(`${saved}명 저장했어요${made ? ` (새 학생 ${made}명 등록)` : ""}`);
       if (skipped.some((x) => x.includes("그룹수업"))) alert("그룹수업 반 학생은 학생마다 진도를 따로 적을 수 없어서 건너뛰었어요.\n관리 → 반 → 수정에서 수업 종류를 '개별'로 바꾼 뒤 다시 올려 주세요.");
       const d = [...dates]; if (d.length === 1 && d[0] !== S.date) S.date = d[0];
       Object.keys(localStorage).filter((k) => k.startsWith("cm-draft:")).forEach((k) => d.some((x) => k.startsWith("cm-draft:" + x + ":")) && localStorage.removeItem(k));
