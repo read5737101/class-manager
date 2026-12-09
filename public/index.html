@@ -281,9 +281,9 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.51 학생 목록 10명씩";
+const APP_VER = "v11.52 텀 종료 레포트";
 function shell() {
-  const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
+  const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
     <div class="tabs">${tabs.map(([k, v]) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${v}</button>`).join("")}</div></div><main id="main"></main>`;
   $("#lo").onclick = async () => { await flushSaves(); logout(); };
@@ -1225,7 +1225,7 @@ function msgCard(r) {
     <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px"><span class="bytes">${info(r.text)}</span>${r.err ? `<span style="color:var(--bad)">${esc(r.err)}</span>` : ""}</div></div>`;
 }
 
-/* ---------------- 굿바이 레포트 ---------------- */
+/* ---------------- 텀 종료 레포트 (예전 이름: 굿바이 레포트) ---------------- */
 // 기간 안의 실제 수업 기록만 모아 AI가 초안을 쓰고, 고친 문장 그대로 PDF로 내려받아요. 자동 발송은 없어요.
 const GB = { q: "", sid: "", from: "", to: "", cur: null, timer: null };
 const GBC = { green: "#2F5D57", cream: "#FBF8F1", cream2: "#F3ECDF", gold: "#B9822F", ink: "#23302E", mute: "#7C8582", line: "#E7DFD0" };
@@ -1252,13 +1252,13 @@ function gbDoc(g) {
   const cells = [["학생", m.name || ""], ["학년", m.grade || "-"], ["담당", m.teacher ? m.teacher + (/(강사|선생님|원장)$/.test(m.teacher) ? "" : " 선생님") : "-"], ["기간", gbPeriod(g.dfrom, g.dto)]];
   return `<div class="gb-doc" style="width:${GB_W}px;box-sizing:border-box;background:#fff;color:${GBC.ink};font-family:${sans};word-break:keep-all;padding:0 34px 28px">
     <div style="text-align:center;padding:38px 0 26px">
-      <div style="font-size:11px;letter-spacing:6px;color:${GBC.gold}">GOODBYE REPORT</div>
-      <div style="font-family:${serif};font-size:36px;font-weight:700;color:${GBC.green};margin-top:12px;letter-spacing:-.5px">굿바이 학습 레포트</div>
+      <div style="font-size:11px;letter-spacing:6px;color:${GBC.gold}">TERM REPORT</div>
+      <div style="font-family:${serif};font-size:36px;font-weight:700;color:${GBC.green};margin-top:12px;letter-spacing:-.5px">텀 종료 학습 레포트</div>
       <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;color:${GBC.mute};font-size:13px"><span style="width:48px;height:1px;background:${GBC.gold}"></span>${esc(acad)}<span style="width:48px;height:1px;background:${GBC.gold}"></span></div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid ${GBC.line};border-radius:10px;background:${GBC.cream}">${cells.map(([k, v], i) => `<div style="padding:13px 16px;${i ? `border-left:1px solid ${GBC.line}` : ""}"><div style="font-size:11px;color:${GBC.gold};letter-spacing:1px">${k}</div><div style="font-size:16px;font-weight:700;margin-top:3px">${esc(v)}</div></div>`).join("")}</div>
     ${d.overview ? sec("학습 개요", "Overview", d.overview) : ""}
-    ${(d.areas || []).map((a) => sec(a.title, a.en || "", a.text)).join("")}
+    ${(d.areas || []).map((a) => { const R = { "쓰기": ["라이팅", "Writing"], "말하기": ["디스커션", "Discussion"] }[a.title]; return sec(R ? R[0] : a.title, R ? R[1] : a.en || "", a.text); }).join("")}
     ${d.achievement ? sec("학습 성과", "Achievements", d.achievement) : ""}
     ${(d.steps || []).length ? `<div style="margin-top:30px">${d.steps.map((x, i) => `${i ? "" : `<div class="gb-blk">${head("앞으로의 학습 방향", "Next Steps")}`}<div class="${i ? "gb-blk" : ""}" style="display:flex;gap:14px;margin-top:14px"><div style="flex:none;width:52px;height:24px;border-radius:12px;background:${GBC.cream2};color:${GBC.green};font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">${i + 1}단계</div><div style="flex:1;font-size:14.5px;line-height:1.85">${esc(x)}</div></div>${i ? "" : "</div>"}`).join("")}</div>` : ""}
     ${d.closing ? `<div class="gb-blk" style="margin-top:34px;border:1px solid ${GBC.line};border-radius:12px;background:${GBC.cream};padding:26px 30px">
@@ -1274,7 +1274,7 @@ async function renderGb() {
   const m = $("#main");
   if (GB.cur) return gbEditor();
   if (!GB.from) [GB.from, GB.to] = gbRange("last");
-  m.innerHTML = `<div class="sec" style="background:${GBC.green};color:#fff;border:0"><div style="font-size:12px;letter-spacing:4px;opacity:.8">GOODBYE REPORT</div><h3 style="margin:6px 0;font-size:24px;color:#fff">굿바이 레포트 만들기</h3><p style="margin:0;opacity:.85;font-size:14px;line-height:1.6">기간 동안 실제로 저장된 수업 기록만 모아, 부모님이 간직할 학습 정리 레포트를 만들어요. 자동 발송은 없고, 고친 문장 그대로 PDF로 내려받아요.</p></div>
+  m.innerHTML = `<div class="sec" style="background:${GBC.green};color:#fff;border:0"><div style="font-size:12px;letter-spacing:4px;opacity:.8">TERM REPORT</div><h3 style="margin:6px 0;font-size:24px;color:#fff">텀 종료 레포트 만들기</h3><p style="margin:0;opacity:.85;font-size:14px;line-height:1.6">기간 동안 실제로 저장된 수업 기록만 모아, 부모님이 간직할 학습 정리 레포트를 만들어요. 자동 발송은 없고, 고친 문장 그대로 PDF로 내려받아요.</p></div>
     <div class="sec"><div style="display:flex;gap:16px;flex-wrap:wrap">
       <div style="flex:3 1 320px;min-width:0"><label style="font-size:13px;font-weight:700">학생 선택</label><input id="gbq" placeholder="이름으로 검색" value="${esc(GB.q)}" style="width:100%;margin:6px 0 8px;border:1.5px solid var(--line);border-radius:10px;padding:9px 12px">
         <div id="gbst" class="hwp" style="max-height:220px;overflow:auto"><span style="color:var(--mute);font-size:13px">불러오는 중…</span></div></div>
@@ -1284,10 +1284,10 @@ async function renderGb() {
         <div id="gbsrc" style="font-size:13px;color:var(--mute);margin-bottom:10px">학생을 고르면 근거가 되는 수업 기록 수가 보여요.</div>
         <button class="btn" id="gbgo" style="width:100%;background:${GBC.gold};border-color:${GBC.gold};color:#fff;font-weight:700">✨ 레포트 생성</button></div>
     </div></div>
-    <div class="sec"><h3>저장된 굿바이 레포트</h3><div id="gbsaved"><p class="empty">불러오는 중…</p></div></div>`;
+    <div class="sec"><h3>저장된 텀 종료 레포트</h3><div id="gbsaved"><p class="empty">불러오는 중…</p></div></div>`;
   let d; try { d = await api("/api/gb/students"); } catch (e) { $("#gbst").innerHTML = esc(e.message); return; }
   const drawSt = () => { const q = GB.q.trim(); const list = d.students.filter((x) => !q || x.name.includes(q)); $("#gbst").innerHTML = list.length ? list.map((x) => `<button type="button" data-gs="${x.id}" class="${GB.sid === x.id ? "on" : ""}">${esc(x.name)}${x.left ? ' <small style="opacity:.7">퇴원</small>' : x.cname ? ` <small style="opacity:.6">${esc(x.cname)}</small>` : ""}</button>`).join("") : '<span style="color:var(--mute);font-size:13px">맞는 학생이 없어요</span>'; };
-  const src = async () => { if (!GB.sid) return; $("#gbsrc").textContent = "기록 확인 중…"; try { const r = await api("/api/gb/source", { sid: GB.sid, from: GB.from, to: GB.to }); $("#gbsrc").innerHTML = r.dates.length ? `근거 수업 기록 <b style="color:var(--ink)">${r.dates.length}건</b> · 결석 ${r.stats.out}회${r.teacher ? ` · 담당 ${esc(r.teacher)}` : ""}` : '<span style="color:var(--bad)">이 기간에 저장된 수업 기록이 없어요</span>'; } catch (e) { $("#gbsrc").textContent = e.message; } };
+  const src = async () => { if (!GB.sid) return; $("#gbsrc").textContent = "기록 확인 중…"; try { const r = await api("/api/gb/source", { sid: GB.sid, from: GB.from, to: GB.to }); $("#gbsrc").innerHTML = r.dates.length ? `근거 수업 기록 <b style="color:var(--ink)">${r.dates.length}건</b> · 결석 ${r.stats.out}회${r.stats.writing ? ` · 라이팅 완료 ${r.stats.writingDone}/${r.stats.writing}회` : ""}${r.teacher ? ` · 담당 ${esc(r.teacher)}` : ""}` : '<span style="color:var(--bad)">이 기간에 저장된 수업 기록이 없어요</span>'; } catch (e) { $("#gbsrc").textContent = e.message; } };
   drawSt(); src();
   $("#gbsaved").innerHTML = d.saved.length ? d.saved.map((g) => `<div class="msg" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(g.name)}</b><span style="color:var(--mute);font-size:13px">${gbPeriod(g.dfrom, g.dto)} · ${esc(g.by || "")} · ${new Date(g.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span><span class="sp"></span><button class="btn sm" data-go="${g.id}">열기</button><button class="btn sm" data-gdel="${g.id}">지우기</button></div>`).join("") : '<p class="empty">아직 만든 레포트가 없어요</p>';
   $("#gbq").oninput = (e) => { GB.q = e.target.value; drawSt(); };
@@ -1302,7 +1302,7 @@ async function renderGb() {
     catch (e) { toast(e.message); b.disabled = false; b.textContent = "✨ 레포트 생성"; }
   };
   $$("[data-go]").forEach((b) => (b.onclick = async () => { try { GB.cur = await api("/api/gb/get?id=" + b.dataset.go); gbEditor(); } catch (e) { toast(e.message); } }));
-  $$("[data-gdel]").forEach((b) => (b.onclick = async () => { if (!confirm("이 굿바이 레포트를 지울까요?")) return; try { await api("/api/gb/delete", { id: b.dataset.gdel }); toast("지웠어요"); renderGb(); } catch (e) { toast(e.message); } }));
+  $$("[data-gdel]").forEach((b) => (b.onclick = async () => { if (!confirm("이 텀 종료 레포트를 지울까요?")) return; try { await api("/api/gb/delete", { id: b.dataset.gdel }); toast("지웠어요"); renderGb(); } catch (e) { toast(e.message); } }));
 }
 function gbEditor() {
   const g = GB.cur, d = g.data, m = d.meta || (d.meta = {});
@@ -1353,10 +1353,10 @@ function gbEditor() {
       toast("PDF를 만들고 있어요…");
       if (!document.querySelector("link[data-gbfont]")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@700&display=swap"; l.dataset.gbfont = "1"; document.head.appendChild(l); }
       await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js");
-      try { await document.fonts.load("700 20px 'Noto Serif KR'", "굿바이"); } catch {}
+      try { await document.fonts.load("700 20px 'Noto Serif KR'", "텀 종료"); } catch {}
       const box = document.createElement("div"); box.innerHTML = gbDoc(GB.cur);
       // 본문은 여백 안에 넣고, 각 페이지에 금색·초록 이중 테두리와 쪽 번호를 그려요
-      await html2pdf().set({ margin: [GB_M[0], GB_M[1], GB_M[2], GB_M[3]], filename: `${m.name}_굿바이레포트_${gbPeriod(g.dfrom, g.dto).replace(/\s/g, "")}.pdf`, image: { type: "jpeg", quality: 0.96 }, html2canvas: { scale: 2, backgroundColor: "#ffffff" }, jsPDF: { unit: "px", format: [794, 1123], orientation: "portrait", hotfixes: ["px_scaling"] }, pagebreak: { mode: ["css", "legacy"], avoid: ".gb-blk" } })
+      await html2pdf().set({ margin: [GB_M[0], GB_M[1], GB_M[2], GB_M[3]], filename: `${m.name}_텀종료레포트_${gbPeriod(g.dfrom, g.dto).replace(/\s/g, "")}.pdf`, image: { type: "jpeg", quality: 0.96 }, html2canvas: { scale: 2, backgroundColor: "#ffffff" }, jsPDF: { unit: "px", format: [794, 1123], orientation: "portrait", hotfixes: ["px_scaling"] }, pagebreak: { mode: ["css", "legacy"], avoid: ".gb-blk" } })
         .from(box).toPdf().get("pdf").then((pdf) => {
           const N = pdf.internal.getNumberOfPages();
           for (let i = 1; i <= N; i++) {
@@ -1791,7 +1791,7 @@ function editStudent(s) {
   const fillS = () => fillRot("s_rot", $("#s_co").value || null);
   $("#s_co").onchange = fillS; fillS();
   $("#msave").onclick = () => act(() => api("/api/student", { id: s && s.id, name: $("#s_n").value, phone: $("#s_p").value, cls: $("#s_c").value, rot: readRot("s_rot"), start: +$("#s_st").value, days: $$("#s_days input:checked").map((x) => +x.value) }));
-  if (s) { $("#mdel").textContent = "퇴원 처리"; $("#mdel").onclick = () => confirm(`${s.name} 학생을 퇴원 처리할까요?\n\n· 오늘 수업, 학부모 메시지, 엑셀 불러오기에서 빠져요.\n· 지난 기록은 남아서 굿바이 레포트는 퇴원 뒤에도 만들 수 있어요.\n· 다시 다니면 같은 이름으로 등록하면 예전 기록이 이어져요.`) && act(() => api("/api/student/delete", { id: s.id })); }
+  if (s) { $("#mdel").textContent = "퇴원 처리"; $("#mdel").onclick = () => confirm(`${s.name} 학생을 퇴원 처리할까요?\n\n· 오늘 수업, 학부모 메시지, 엑셀 불러오기에서 빠져요.\n· 지난 기록은 남아서 텀 종료 레포트는 퇴원 뒤에도 만들 수 있어요.\n· 다시 다니면 같은 이름으로 등록하면 예전 기록이 이어져요.`) && act(() => api("/api/student/delete", { id: s.id })); }
 }
 
 /* ----- table parsing: paste / Excel / PDF ----- */

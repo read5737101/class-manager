@@ -156,24 +156,26 @@ async function polishNote(env, text, name) {
   if (!out) throw new Error("AI가 문장을 만들지 못했어요. 다시 눌러 주세요.");
   return out.slice(0, 300);
 }
-/* ---------- 굿바이 레포트 ----------
-   기간 안에 실제로 기록된 수업(진도·숙제·출석·한마디)만 모아 AI가 부모님께 드릴 학습 정리를 써요.
+/* ---------- 텀 종료 레포트 (예전 이름: 굿바이 레포트) ----------
+   한 텀(기간) 안에 실제로 기록된 수업(진도·숙제·라이팅·출석·한마디)만 모아 AI가 부모님께 드릴 학습 정리를 써요.
    점수·레벨·숫자 평가는 넣지 않아요. 생성한 초안은 저장되고, 고친 문장 그대로 PDF가 돼요. */
-const GB_AREAS = [["리딩", "Reading"], ["문법", "Grammar"], ["어휘", "Vocabulary"], ["쓰기", "Writing"], ["말하기", "Speaking"], ["듣기", "Listening"], ["파닉스", "Phonics"]];
-const GB_SYS = `너는 영어학원 원장님을 도와, 학원을 마치는 학생의 부모님께 드리는 '굿바이 학습 레포트'를 쓰는 도우미야.
+const GB_AREAS = [["리딩", "Reading"], ["문법", "Grammar"], ["어휘", "Vocabulary"], ["라이팅", "Writing"], ["디스커션", "Discussion"], ["듣기", "Listening"], ["파닉스", "Phonics"]];
+const GB_RENAME = { "쓰기": "라이팅", "말하기": "디스커션", "스피킹": "디스커션", "Speaking": "Discussion" };
+const GB_SYS = `너는 영어학원 원장님을 도와, 한 텀(학습 기간)을 마친 학생의 부모님께 드리는 '텀 종료 학습 레포트'를 쓰는 도우미야. 학생은 다음 텀에도 계속 다니는 경우가 많아.
 규칙:
-- 아래 수업 기록에 실제로 있는 교재명·단원·활동·숙제만 근거로 쓰고, 기록에 없는 사실·교재·활동·칭찬·숫자는 절대 지어내지 마.
-- 점수, 레벨, 등수, 백분율은 쓰지 마. 출석·숙제는 '꾸준히', '성실하게'처럼 말로만 표현해.
+- 아래 수업 기록에 실제로 있는 교재명·단원·활동·숙제·라이팅만 근거로 쓰고, 기록에 없는 사실·교재·활동·칭찬·숫자는 절대 지어내지 마.
+- 점수, 레벨, 등수, 백분율은 쓰지 마. 출석·숙제·라이팅 완성은 '꾸준히', '대부분', '성실하게'처럼 말로만 표현해.
 - 부모님이 간직할 문서이므로 정중한 합니다체로, 따뜻하지만 과장 없이 써.
-- overview: 기간 동안 무엇을 중심으로 배웠는지 2~3문장 (교재명 포함).
-- areas: 기록에 근거가 있는 영역만 2~4개 골라. title은 ${GB_AREAS.map((a) => a[0]).join(", ")} 중 하나, en은 그 영어 이름. text는 그 영역에서 배운 교재·단원·활동 흐름을 2~4문장으로.
-- achievement: 학습 습관과 성장(출석·숙제·참여 태도·한마디 기록 근거) 2~4문장.
-- steps: 앞으로 집에서 이어 갈 학습 방향 정확히 3개. 배운 교재·활동과 연결된 구체적인 방법으로, 각 1~2문장.
+- overview: 이번 텀 동안 무엇을 중심으로 배웠는지 2~3문장 (교재명 포함).
+- areas: 기록에 근거가 있는 영역만 2~4개 골라. title은 ${GB_AREAS.map((a) => a[0]).join(", ")} 중 하나(쓰기는 '라이팅', 말하기는 '디스커션'으로 써), en은 그 영어 이름. text는 그 영역에서 배운 교재·단원·활동 흐름을 2~4문장으로.
+  라이팅 기록이 있으면 '라이팅'은 꼭 넣고, 이번 텀에 라이팅을 얼마나 꾸준히 완성했는지(완료·미완료 기록 근거)와 다음 텀에 키워 갈 점을 말로 담아.
+- achievement: 이번 텀의 학습 습관과 성장(출석·숙제·라이팅·참여 태도·한마디 기록 근거) 2~4문장.
+- steps: 다음 텀에 이어 갈 학습 방향 정확히 3개. 배운 교재·활동과 연결된 구체적인 방법으로, 각 1~2문장.
 - closing: 원장 인사말 5~7문장. 원장님이 직접 손편지를 쓰듯 다정하고 진심이 느껴지게 써. 학생 이름은 성을 빼고 부르고(예: '은하가', '준이와'), 아래 흐름을 자연스럽게 녹여:
-  1) 함께한 시간을 돌아보며 아이가 수업에서 보여 준 구체적인 모습 하나(기록에 있는 교재·활동·선생님 한마디에서 고르기)를 떠올리듯 말하기
+  1) 이번 텀을 돌아보며 아이가 수업에서 보여 준 구체적인 모습 하나(기록에 있는 교재·활동·선생님 한마디에서 고르기)를 떠올리듯 말하기
   2) 그 모습에서 느낀 대견함과 고마움 같은 감정을 솔직하게 표현하기
   3) 아이를 믿고 맡겨 주신 부모님께 감사 전하기
-  4) 헤어지는 아쉬움을 담되 무겁지 않게, 앞으로의 배움을 따뜻하게 응원하기
+  4) 다음 텀에서 함께 이어 갈 배움을 따뜻하게 응원하기 (작별·이별 인사는 하지 마)
   '~하겠습니다', '~바랍니다'만 반복하지 말고 문장 끝을 다양하게 하고, 상투적인 표현은 피해. 정중하지만 딱딱하지 않은 말투로.`;
 const GB_SCHEMA = { name: "goodbye", schema: { type: "object", properties: {
   overview: { type: "string" }, areas: { type: "array", items: { type: "object", properties: { title: { type: "string" }, en: { type: "string" }, text: { type: "string" } }, required: ["title", "en", "text"] } },
@@ -181,7 +183,7 @@ const GB_SCHEMA = { name: "goodbye", schema: { type: "object", properties: {
 function gbClean(d) {
   const t = (v, n = 1000) => clip(typeof v === "string" ? v : "", n);
   const en = Object.fromEntries(GB_AREAS);
-  const areas = (Array.isArray(d && d.areas) ? d.areas : []).map((a) => ({ title: t(a && a.title, 20), en: t(a && a.en, 20) || en[t(a && a.title, 20)] || "", text: t(a && a.text) })).filter((a) => a.title && a.text).slice(0, 6);
+  const areas = (Array.isArray(d && d.areas) ? d.areas : []).map((a) => { const title = GB_RENAME[t(a && a.title, 20)] || t(a && a.title, 20); return { title, en: en[title] || GB_RENAME[t(a && a.en, 20)] || t(a && a.en, 20), text: t(a && a.text) }; }).filter((a) => a.title && a.text).slice(0, 6);
   const steps = (Array.isArray(d && d.steps) ? d.steps : []).map((x) => t(typeof x === "string" ? x : x && (x.text || x.step))).filter(Boolean).slice(0, 5);
   return { overview: t(d && d.overview), areas, achievement: t(d && d.achievement), steps, closing: t(d && d.closing) };
 }
@@ -203,15 +205,17 @@ async function gbFacts(env, sid, from, to) {
     dates.push(r.date);
     const L = g && g.cur && g.seq ? await one(env, "SELECT title, content FROM lessons WHERE cur=? AND seq=?", g.cur, g.seq) : null;
     const parts = [g && g.cur && curName.get(g.cur) ? `[${curName.get(g.cur)}]` : "", g && g.today ? `수업: ${g.today}` : "", L && L.content && L.content !== (g && g.today) ? `내용: ${L.content}` : "",
-      g && g.hw ? `숙제: ${g.hw}` : "", r.hwprev ? `지난 숙제 ${HW[r.hwprev]}` : "", r.att === "late" ? "지각" : "", lv(r.part) ? `참여 ${LV[r.part]}` : "", r.note ? `선생님 한마디: ${r.note}` : ""].filter(Boolean);
+      g && g.hw ? `숙제: ${g.hw}` : "", r.hwprev ? `지난 숙제 ${HW[r.hwprev]}` : "", r.writing ? `라이팅 ${WR[r.writing]}` : "", r.att === "late" ? "지각" : "", lv(r.part) ? `참여 ${LV[r.part]}` : "", r.note ? `선생님 한마디: ${r.note}` : ""].filter(Boolean);
     lines.push(`${r.date} ${parts.join(" / ")}`);
   }
   const hws = rs.filter((r) => r.hwprev), done = hws.filter((r) => r.hwprev === "done").length;
-  return { st, c, teacher: tch ? tch.name : "", dates, lines, stats: { lessons: dates.length, out: rs.filter((r) => r.att === "out").length, late: rs.filter((r) => r.att === "late").length, hwRate: hws.length ? done / hws.length : null } };
+  const ws = rs.filter((r) => r.att !== "out" && r.writing), wdone = ws.filter((r) => r.writing === "done").length;
+  return { st, c, teacher: tch ? tch.name : "", dates, lines, stats: { lessons: dates.length, out: rs.filter((r) => r.att === "out").length, late: rs.filter((r) => r.att === "late").length, hwRate: hws.length ? done / hws.length : null, writing: ws.length, writingDone: wdone, writingRate: ws.length ? wdone / ws.length : null } };
 }
 async function gbGenerate(env, s, F, from, to) {
   const hw = F.stats.hwRate == null ? "기록 없음" : F.stats.hwRate >= 0.8 ? "대부분 성실히 해 옴" : F.stats.hwRate >= 0.5 ? "절반 이상 해 옴" : "자주 놓침";
-  const user = `학원: ${s.academy}\n학생: ${F.st.name}\n반: ${F.c ? F.c.name : "-"}\n기간: ${from} ~ ${to}\n수업 ${F.stats.lessons}회, 결석 ${F.stats.out}회, 지각 ${F.stats.late}회, 숙제: ${hw}\n\n[수업 기록]\n${F.lines.join("\n").slice(0, 9000)}`;
+  const wr = F.stats.writingRate == null ? "기록 없음" : F.stats.writingRate >= 0.8 ? "대부분 끝까지 완성함" : F.stats.writingRate >= 0.5 ? "절반 이상 완성함" : "완성하지 못한 날이 많음";
+  const user = `학원: ${s.academy}\n학생: ${F.st.name}\n반: ${F.c ? F.c.name : "-"}\n기간(이번 텀): ${from} ~ ${to}\n수업 ${F.stats.lessons}회, 결석 ${F.stats.out}회, 지각 ${F.stats.late}회, 숙제: ${hw}, 라이팅: ${wr}\n\n[수업 기록]\n${F.lines.join("\n").slice(0, 9000)}`;
   const raw = await aiRun(env, GB_SYS, user, { maxTokens: 2600, schema: GB_SCHEMA });
   const d = gbClean(aiJSON(raw));
   if (!d.overview && !d.areas.length) throw new Error("AI가 내용을 만들지 못했어요. 다시 생성해 주세요.");
@@ -294,7 +298,7 @@ async function init(env) {
       q("CREATE INDEX IF NOT EXISTS pens_sid ON pens(sid, date)"),
       q("CREATE TABLE IF NOT EXISTS msgs (id TEXT PRIMARY KEY, kind TEXT NOT NULL, date TEXT NOT NULL, sid TEXT NOT NULL, text TEXT, edited INTEGER NOT NULL DEFAULT 0, checked INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'draft', err TEXT, at INTEGER, UNIQUE (kind, date, sid))"),
       q("CREATE TABLE IF NOT EXISTS fails (k TEXT PRIMARY KEY, n INTEGER NOT NULL, at INTEGER NOT NULL)"),
-      // 굿바이 레포트 초안 (학생이 그만둘 때 부모님께 드리는 학습 정리 PDF)
+      // 텀 종료 레포트 초안 (예전 굿바이 레포트, 한 텀을 마치며 부모님께 드리는 학습 정리 PDF)
       q("CREATE TABLE IF NOT EXISTS goodbyes (id TEXT PRIMARY KEY, sid TEXT NOT NULL, dfrom TEXT NOT NULL, dto TEXT NOT NULL, data TEXT, by TEXT, at INTEGER NOT NULL)"),
       q("CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, sid TEXT NOT NULL, date TEXT NOT NULL, type TEXT, mime TEXT, size INTEGER, by TEXT, at INTEGER)"),
       q("CREATE INDEX IF NOT EXISTS media_sd ON media(sid, date)"),
