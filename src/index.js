@@ -1718,6 +1718,24 @@ async function api(req, env, path) {
     await env.DB.batch(ids.map((id) => env.DB.prepare(`UPDATE students SET ${sets.join(", ")} WHERE id=?`).bind(...vals, id)));
     return json({ ok: true, n: ids.length });
   }
+  // 엑셀 불러오기에서 앱에 없던 학생을 한 번에 등록 (이미 같은 이름이 있으면 그 학생을 그대로 써요)
+  if (path === "/api/import/students" && M === "POST") {
+    const b = await body(), cls = await one(env, "SELECT id FROM classes WHERE id=?", String(b.cls || ""));
+    if (!cls) bad("등록할 반을 골라 주세요.");
+    const list = (Array.isArray(b.students) ? b.students : []).slice(0, 300);
+    const have = new Map((await all(env, "SELECT id, name FROM students WHERE active=1")).map((x) => [x.name.replace(/\s+/g, ""), x.id]));
+    const out = [], stmts = [];
+    for (const x of list) {
+      const name = clip(x.name, 30); if (!name) continue;
+      const k = name.replace(/\s+/g, "");
+      if (have.has(k)) { out.push({ name, id: have.get(k), made: false }); continue; }
+      const ph = digits(x.phone), phone = /^01\d{8,9}$/.test(ph) ? ph : null, id = rand(6);
+      stmts.push(env.DB.prepare("INSERT INTO students (id, name, cls, phone, start) VALUES (?,?,?,?,1)").bind(id, name, cls.id, phone));
+      have.set(k, id); out.push({ name, id, made: true, phone: !!phone, phoneBad: !!ph && !phone });
+    }
+    if (stmts.length) await env.DB.batch(stmts);
+    return json({ students: out });
+  }
   if (path === "/api/student" && M === "POST") {
     const b = await body(), name = clip(b.name, 30), phone = digits(b.phone);
     if (!name) bad("학생 이름을 입력해 주세요.");
