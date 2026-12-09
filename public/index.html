@@ -141,6 +141,7 @@ td{word-break:keep-all}td b{white-space:nowrap}
 .paste{width:100%;min-height:140px;border:1.5px solid var(--line);border-radius:10px;padding:9px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
 @media (max-width:640px){.grid{grid-template-columns:minmax(0,1fr)}.lesson .row{grid-template-columns:minmax(0,1fr)}.lesson .row label{padding-top:0}}
 .moodhint{font-size:11px;color:var(--ink2);margin-left:6px}
+.seg.ev[data-ev="writing"] button.on[data-v="done"]{background:var(--go);border-color:var(--go);color:#fff}.seg.ev[data-ev="writing"] button.on[data-v="none"]{background:var(--bad);border-color:var(--bad);color:#fff}
 .seg.ev[data-ev="mood"] button.on[data-v="g"]{background:#1E9E4A;border-color:#1E9E4A;color:#fff}
 .seg.ev[data-ev="mood"] button.on[data-v="o"]{background:#E08A00;border-color:#E08A00;color:#fff}
 .seg.ev[data-ev="mood"] button.on[data-v="r"]{background:#D93025;border-color:#D93025;color:#fff}
@@ -278,7 +279,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.34 이름 검색·등원 명단으로 고르기";
+const APP_VER = "v11.35 라이팅 완성 여부";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -325,7 +326,7 @@ function evGather(s) {
   const v = (sel) => (($(sel + " .on", s) || {}).dataset || {}).v || "";
   const tests = $$(".trow", s).map((r) => ({ n: $("[data-t=n]", r).value.trim(), s: $("[data-t=s]", r).value, m: $("[data-t=m]", r).value })).filter((t) => t.s !== "").map((t) => ({ n: t.n || "테스트", s: +t.s, m: +t.m || 100 }));
   const skills = {}; for (const [k] of SKL) { const x = v(`[data-sk="${k}"]`); if (x) skills[k] = +x; }
-  return { part: +v('[data-ev="part"]') || null, focus: +v('[data-ev="focus"]') || null, mood: v('[data-ev="mood"]') || null, tests, skills: Object.keys(skills).length ? skills : null };
+  return { part: +v('[data-ev="part"]') || null, focus: +v('[data-ev="focus"]') || null, mood: v('[data-ev="mood"]') || null, writing: v('[data-ev="writing"]') || null, tests, skills: Object.keys(skills).length ? skills : null };
 }
 function saveDraft(date, cid, el) { try { localStorage.setItem(draftKey(date, cid), JSON.stringify({ at: Date.now(), ...gather(el) })); } catch {} }
 function dropDraft(date, cid) { try { localStorage.removeItem(draftKey(date, cid)); } catch {} }
@@ -346,6 +347,7 @@ function applyDraft(el, d) {
     if (st.note) { $("[data-f=note]", r).value = st.note; $(".note", r).hidden = false; }
     if (st.hold !== undefined) setHold(r, st.hold === "auto" ? "" : st.hold);
     for (const f of ["part", "focus"]) if (st[f]) $$(`[data-ev="${f}"] button`, r).forEach((x) => x.classList.toggle("on", +x.dataset.v === st[f]));
+    if (st.writing) $$('[data-ev="writing"] button', r).forEach((x) => x.classList.toggle("on", x.dataset.v === st.writing));
     if (st.mood) $$('[data-ev="mood"] button', r).forEach((x) => x.classList.toggle("on", x.dataset.v === st.mood));
     if (st.tests && st.tests.length) { const bx = $('[data-box="tests"]', r); $(".trows", bx).innerHTML = st.tests.map(testRow).join(""); bx.hidden = false; }
     if (st.skills) { const bx = $('[data-box="skills"]', r); for (const [k, x] of Object.entries(st.skills)) $$(`[data-sk="${k}"] button`, bx).forEach((b) => b.classList.toggle("on", +b.dataset.v === x)); bx.hidden = false; }
@@ -448,6 +450,7 @@ function lessonBox(u, key, compact, curId) {
 const HOLDS = [["", "자동 발송"], ["결석", "결석"], ["보강", "보강"], ["결강", "결강"], ["미작성", "미작성"]];
 // 평가: 참여도·집중도 (3단계), 테스트 점수, 영역 평가 (5점) — 한 날만 적으면 그날 메시지와 주간·월간 리포트에 들어가요
 const LVS = [["3", "매우 좋음"], ["2", "좋음"], ["1", "노력 필요"]];
+const WRS = [["done", "완성"], ["none", "미완성"]];
 const MOODS = [["g", "🟢 안정"], ["o", "🟠 요즘 힘들어해요"], ["r", "🔴 퇴원 위험 높아요"]];
 const SKL = [["r", "읽기"], ["w", "쓰기"], ["s", "말하기"], ["l", "듣기"]];
 const TEST_NAMES = ["단어시험", "리딩테스트", "구두테스트", "문법테스트"];
@@ -460,7 +463,7 @@ function stuRow(c, s) {
   const att = r.att || "", hw = r.hwprev || "";
   const prev = c.kind === "group" ? c.unit && c.unit.prevHw : s.unit && s.unit.prevHw;
   return `<div class="stu" data-sid="${s.id}">
-    <div class="nm">${esc(s.name)} ${s.hasPhone ? "" : '<span class="tag warn">학부모 번호 없음</span>'} ${s.rec && (s.rec.hwprev || s.rec.note) ? '<span class="tag go">저장됨</span>' : ""} ${dailyTag(s.daily)}
+    <div class="nm">${esc(s.name)} ${s.hasPhone ? "" : '<span class="tag warn">학부모 번호 없음</span>'} ${s.rec && (s.rec.hwprev || s.rec.writing || s.rec.note) ? '<span class="tag go">저장됨</span>' : ""} ${dailyTag(s.daily)}
       <span class="alerts">${(s.alerts || []).map((a) => `<span class="tag ${a.status === "sent" ? "" : "bad"}" title="${esc(a.err || "")}">${ALERT[a.kind]} 알림 ${a.status === "sent" ? "보냄" : "실패"}</span>`).join("")}</span></div>
     ${c.kind === "private" ? lessonBox(s.unit, s.id, true, s.cur) + (prev ? `<div class="prevhw">지난 숙제: ${esc(prev)}</div>` : "") : ""}
     <div class="line"><small>출석</small><div class="seg att">${ATT.map(([v, l]) => `<button type="button" data-v="${v}" class="${att === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
@@ -469,6 +472,7 @@ function stuRow(c, s) {
       <button type="button" class="btn sm" data-evt="tests">${jp(r.tests, []).length ? `점수 ${jp(r.tests, []).length} ✎` : "+ 점수"}</button>
       <button type="button" class="btn sm" data-evt="skills">${jp(r.skills, null) ? "영역 평가 ✎" : "+ 영역 평가"}</button>
       ${S.day.media ? `<label class="btn sm" style="display:inline-flex;align-items:center;gap:4px">사진·영상${(s.media || []).length ? ` ${s.media.length}` : ""}<input type="file" accept="image/*,video/*" multiple hidden data-up="${s.id}"></label>` : ""}</div>
+    <div class="line" style="margin-top:6px"><small>라이팅</small>${evSeg('data-ev="writing"', WRS, r.writing)}</div>
     <div class="line" style="margin-top:6px"><small>참여도</small>${evSeg('data-ev="part"', LVS, r.part)}</div>
     <div class="line" style="margin-top:6px"><small>집중도</small>${evSeg('data-ev="focus"', LVS, r.focus)}</div>
     <div class="line" style="margin-top:6px"><small>컨디션</small>${evSeg('data-ev="mood"', MOODS, r.mood)}<span class="moodhint">강사만 보는 표시예요 (학부모께는 안 가요)</span></div>
@@ -549,7 +553,8 @@ async function uploadMedia(c, sid, files) {
 function classCard(c) {
   const done = c.students.filter((s) => s.rec).length;
   const hc = (v) => c.students.filter((s) => s.rec && s.rec.hwprev === v).length;
-  const hwSum = done ? `<span class="tag go">숙제 완료 ${hc("done")}</span>${hc("part") ? `<span class="tag warn">미흡 ${hc("part")}</span>` : ""}${hc("none") ? `<span class="tag bad">미제출 ${hc("none")}</span>` : ""}` : "";
+  const wc = c.students.filter((s) => s.rec && s.rec.writing === "done").length;
+  const hwSum = done ? `${wc ? `<span class="tag go">라이팅 완성 ${wc}</span>` : ""}<span class="tag go">숙제 완료 ${hc("done")}</span>${hc("part") ? `<span class="tag warn">미흡 ${hc("part")}</span>` : ""}${hc("none") ? `<span class="tag bad">미제출 ${hc("none")}</span>` : ""}` : "";
   return `<div class="card" data-cid="${c.id}"><div class="hd"><h3>${esc(c.name)}</h3><span class="tag">${c.kind === "group" ? "그룹" : "개별"}</span>${c.time ? `<span class="tag">${esc(c.time)}</span>` : ""}
     <span class="sp"></span>${hwSum}${done ? `<span class="tag go">${done}/${c.students.length} 저장</span>` : `<span class="tag">${c.students.length}명</span>`}</div>
     <div class="bd">
@@ -1424,7 +1429,7 @@ async function renderManage() {
       <p class="sub" style="margin-top:6px">넣을 수 있는 칸: {학원} {학생명} {반} {수업 시간} {현재 시각} {날짜}</p>
       <h3 style="margin:18px 0 4px;font-size:16px">메시지 문구</h3>
       ${Object.entries(KIND).map(([k, v]) => `<div class="f" style="margin-top:12px"><label style="display:flex;align-items:center;gap:8px">${v} 메시지 문구 <button type="button" class="btn sm" data-deft="${k}">추천 문구로 바꾸기</button></label><textarea id="s_t_${k}" class="paste" style="font-family:inherit;font-size:14px;min-height:170px">${esc(D.settings.tpl[k])}</textarea></div>`).join("")}
-      <p class="sub" style="margin-top:6px">넣을 수 있는 칸: 일간·미제출 {학원} {학생명} {반} {날짜} {출석} {오늘 할 일} {학습 내용} {숙제} {다음 수업} {지난 숙제 내용} {지난 숙제 결과} {선생님 한마디} · 사진 {사진 링크} {사진 주소} · 누적 {누적 횟수} {누적 날짜} · 주간/월간 {기간} {출석 요약} {숙제 완료율} {진도} {코멘트} · 쿠션 멘트 {인사} {출석 멘트} {숙제 멘트} {주간 멘트} {마무리}. 내용이 빈 줄은 자동으로 빠져요.</p>
+      <p class="sub" style="margin-top:6px">넣을 수 있는 칸: 일간·미제출 {라이팅} {학원} {학생명} {반} {날짜} {출석} {오늘 할 일} {학습 내용} {숙제} {다음 수업} {지난 숙제 내용} {지난 숙제 결과} {선생님 한마디} · 사진 {사진 링크} {사진 주소} · 누적 {누적 횟수} {누적 날짜} · 주간/월간 {기간} {출석 요약} {숙제 완료율} {진도} {코멘트} · 쿠션 멘트 {인사} {출석 멘트} {숙제 멘트} {주간 멘트} {마무리}. 내용이 빈 줄은 자동으로 빠져요.</p>
       <h3 style="margin:18px 0 4px;font-size:16px">쿠션 멘트 (상황별로 하나씩 골라 들어가요)</h3>
       <p class="sub">한 줄에 한 문장씩 써 주세요. 학생·날짜마다 다른 문장이 골라져서 매일 똑같지 않아요. {학생명} {학원}을 넣을 수 있어요.</p>
       <div class="grid">${PHR.map(([k, l]) => `<div class="f"><label>${l}</label><textarea id="s_p_${k}" class="paste" style="font-family:inherit;font-size:13px;min-height:96px">${esc((D.settings.phr[k] || []).join("\n"))}</textarea></div>`).join("")}</div>
@@ -1570,9 +1575,9 @@ function bindManage() {
   $("#exp").onclick = async () => {
     try {
       const d = await api(`/api/export?from=${$("#ef").value}&to=${$("#et").value}`);
-      const head = ["날짜", "반", "학생", "출석", "지난 숙제", "오늘 할 일", "오늘 숙제", "다음 수업", "선생님 한마디", "입력"];
+      const head = ["날짜", "반", "학생", "출석", "지난 숙제", "라이팅", "오늘 할 일", "오늘 숙제", "다음 수업", "선생님 한마디", "입력"];
       const cell = (v) => { let s = String(v == null ? "" : v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-      const lines = [head, ...d.rows.map((r) => [r.date, r.cname, r.name, r.att, r.hwprev, r.today, r.hw, r.next, r.note, r.by])].map((r) => r.map(cell).join(","));
+      const lines = [head, ...d.rows.map((r) => [r.date, r.cname, r.name, r.att, r.hwprev, r.writing, r.today, r.hw, r.next, r.note, r.by])].map((r) => r.map(cell).join(","));
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
       a.download = `수업기록_${d.from}_${d.to}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     } catch (e) { toast(e.message); }

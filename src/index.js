@@ -69,7 +69,7 @@ const DEFAULTS = {
     out: "{학원}입니다. {학생명} 학생이 오늘 {수업 시간} {반} 수업에 아직 도착하지 않았어요. 결석이라면 학원으로 연락 부탁드려요.",
   },
   tpl: {
-    daily: "{학원}입니다.\n{인사}\n\n[{학생명} 오늘 수업 · {날짜}]\n출석: {출석}\n{출석 멘트}\n오늘 배운 내용: {오늘 할 일}\n지난 숙제: {지난 숙제 결과}\n{숙제 멘트}\n오늘 숙제: {숙제}\n다음 수업: {다음 수업}\n선생님 한마디: {선생님 한마디}\n{사진 링크}\n\n{마무리}",
+    daily: "{학원}입니다.\n{인사}\n\n[{학생명} 오늘 수업 · {날짜}]\n출석: {출석}\n{출석 멘트}\n오늘 배운 내용: {오늘 할 일}\n지난 숙제: {지난 숙제 결과}\n{숙제 멘트}\n라이팅: {라이팅}\n오늘 숙제: {숙제}\n다음 수업: {다음 수업}\n선생님 한마디: {선생님 한마디}\n{사진 링크}\n\n{마무리}",
     missing: "{학원}입니다.\n{학생명} 어머님, 숙제 안내드려요. ({날짜})\n\n지난 숙제: {지난 숙제 내용}\n확인 결과: {지난 숙제 결과}\n\n다음 수업 전까지 꼭 해 올 수 있도록 집에서 한 번 챙겨 주세요.\n오늘 숙제: {숙제}",
     warn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 숙제를 {누적 횟수}번 해 오지 못했어요.\n({누적 날짜})\n\n집에서 숙제 습관을 한 번 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 편하게 연락 주세요.",
     weekly: "{학원}입니다.\n{인사}\n\n[{학생명} 주간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n이번 주 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
@@ -90,6 +90,8 @@ const HOLD = ["결석", "보강", "결강", "미작성", "auto"]; // auto = 결�
 const effHold = (r) => (!r || r.hold === "auto" ? null : r.hold || (r.att === "out" ? "결석" : null));
 async function hasMsgs(env, kind, date) { return !!(await getConf(env, `composed:${kind}:${date}`)) || !!(await one(env, "SELECT 1 AS x FROM msgs WHERE kind=? AND date=? LIMIT 1", kind, date)); }
 const HW = { done: "완료", part: "미흡", none: "미제출" };
+// 그날 라이팅을 완성하고 갔는지
+const WR = { done: "완성", none: "미완성" };
 const MOODS = ["g", "o", "r"]; // 강사용 컨디션 신호등: g 초록(안정) · o 주황(요즘 힘들어함) · r 빨강(퇴원 위험 높음). 학부모에게는 보이지 않아요.
 /* ---------- 선생님 한마디 다듬기 (AI) ----------
    ANTHROPIC_API_KEY 비밀값이 있으면 Claude로, 없으면 Cloudflare Workers AI(무료 한도)로 다듬어요. */
@@ -288,7 +290,7 @@ async function init(env) {
     ]);
     {
       // columns added later; ignore "duplicate column" on databases that already have them
-      for (const sql of ["ALTER TABLE records ADD COLUMN part INTEGER", "ALTER TABLE records ADD COLUMN focus INTEGER", "ALTER TABLE records ADD COLUMN tests TEXT", "ALTER TABLE records ADD COLUMN skills TEXT", "ALTER TABLE records ADD COLUMN mood TEXT", "ALTER TABLE curricula ADD COLUMN course TEXT", "ALTER TABLE classes ADD COLUMN course TEXT", "ALTER TABLE curricula ADD COLUMN loop INTEGER NOT NULL DEFAULT 1", "ALTER TABLE lessonlog ADD COLUMN cur TEXT", "ALTER TABLE classes ADD COLUMN rot TEXT", "ALTER TABLE students ADD COLUMN rot TEXT", "ALTER TABLE lessonlog ADD COLUMN ncur TEXT", "ALTER TABLE lessonlog ADD COLUMN nseq INTEGER", "ALTER TABLE msgs ADD COLUMN vars TEXT", "ALTER TABLE msgs ADD COLUMN ata TEXT", "ALTER TABLE msgs ADD COLUMN style TEXT", "ALTER TABLE students ADD COLUMN days TEXT", "ALTER TABLE msgs ADD COLUMN kakao INTEGER NOT NULL DEFAULT 1", "ALTER TABLE msgs ADD COLUMN sends INTEGER NOT NULL DEFAULT 0", "ALTER TABLE records ADD COLUMN hold TEXT", "ALTER TABLE msgs ADD COLUMN hold TEXT", "ALTER TABLE media ADD COLUMN store TEXT", "ALTER TABLE students ADD COLUMN hb TEXT", "ALTER TABLE students ADD COLUMN hbcode TEXT"]) await env.DB.prepare(sql).run().catch(() => {});
+      for (const sql of ["ALTER TABLE records ADD COLUMN part INTEGER", "ALTER TABLE records ADD COLUMN focus INTEGER", "ALTER TABLE records ADD COLUMN tests TEXT", "ALTER TABLE records ADD COLUMN skills TEXT", "ALTER TABLE records ADD COLUMN mood TEXT", "ALTER TABLE records ADD COLUMN writing TEXT", "ALTER TABLE curricula ADD COLUMN course TEXT", "ALTER TABLE classes ADD COLUMN course TEXT", "ALTER TABLE curricula ADD COLUMN loop INTEGER NOT NULL DEFAULT 1", "ALTER TABLE lessonlog ADD COLUMN cur TEXT", "ALTER TABLE classes ADD COLUMN rot TEXT", "ALTER TABLE students ADD COLUMN rot TEXT", "ALTER TABLE lessonlog ADD COLUMN ncur TEXT", "ALTER TABLE lessonlog ADD COLUMN nseq INTEGER", "ALTER TABLE msgs ADD COLUMN vars TEXT", "ALTER TABLE msgs ADD COLUMN ata TEXT", "ALTER TABLE msgs ADD COLUMN style TEXT", "ALTER TABLE students ADD COLUMN days TEXT", "ALTER TABLE msgs ADD COLUMN kakao INTEGER NOT NULL DEFAULT 1", "ALTER TABLE msgs ADD COLUMN sends INTEGER NOT NULL DEFAULT 0", "ALTER TABLE records ADD COLUMN hold TEXT", "ALTER TABLE msgs ADD COLUMN hold TEXT", "ALTER TABLE media ADD COLUMN store TEXT", "ALTER TABLE students ADD COLUMN hb TEXT", "ALTER TABLE students ADD COLUMN hbcode TEXT"]) await env.DB.prepare(sql).run().catch(() => {});
       // one-time: attendance alerts (등원·지각·결석) off — the daily report already carries 출석
       if (!(await getConf(env, "mig_notify_off"))) {
         const raw = await getConf(env, "settings");
@@ -754,7 +756,7 @@ async function dailyFor(env, s, st, date, kind = "daily") {
     "학원": s.academy, "학생명": st.name, "반": c ? c.name : "", "날짜": dLabel(date), "지난 숙제 내용": await prevHwText(env, st, c, date),
     ...(await (async () => { const u = kind === "daily" ? await photoLink(env, s, st.id, date) : ""; return { "사진 링크": u ? "오늘 수업 사진 보기 ▶ " + u : "", "사진 주소": u, "사진코드": `${st.id}.${await gallerySig(env, st.id)}` }; })()),
     "출석": ATT[r.att] || "", "오늘 할 일": r.att === "out" ? "" : log ? log.today : "", "다음 수업": log ? log.next : "",
-    "숙제": log ? log.hw : "", "지난 숙제 결과": HW[r.hwprev] || "", "선생님 한마디": r.note ? plus(r.note) : evOn ? basicNote : "",
+    "숙제": log ? log.hw : "", "지난 숙제 결과": HW[r.hwprev] || "", "라이팅": r.att === "out" ? "" : WR[r.writing] || "", "라이팅 완성": r.att === "out" ? "" : WR[r.writing] || "", "선생님 한마디": r.note ? plus(r.note) : evOn ? basicNote : "",
   });
 }
 // Homework missed since the last warning sent to this parent; a message when it reaches the set count.
@@ -842,7 +844,7 @@ async function compose(env, kind, date, opt = {}) {
   const [from, to] = await rangeOf(env, kind, date, s);
   const sts = await all(env, "SELECT * FROM students WHERE active=1 AND id IN (SELECT DISTINCT sid FROM records WHERE date>=? AND date<=?)", from, to);
   const have = new Map((await all(env, "SELECT id, sid, edited, status, style, hold FROM msgs WHERE kind=? AND date=?", kind, date)).map((m) => [m.sid, m]));
-  const recs = kind === "weekly" && s.weeklySkipDay ? [] : await all(env, "SELECT sid, cls, hold, att, hwprev, note, part, focus, tests, skills FROM records WHERE date=?", date);
+  const recs = kind === "weekly" && s.weeklySkipDay ? [] : await all(env, "SELECT sid, cls, hold, att, hwprev, note, part, focus, tests, skills, writing FROM records WHERE date=?", date);
   const holds = new Map(recs.map((r) => [r.sid, effHold(r)]));
   // 선생님이 그날 그 반을 전혀 건드리지 않았으면(진도·숙제·한마디·평가 아무것도 저장 안 함) 그 반 일간 레포트는 "미작성"으로 자동 발송에서 빼요.
   // 출석만 찍힌 것(학생증 등)은 건드린 것으로 보지 않아요. 저녁 문자를 "자동 발송"으로 직접 바꾼 학생은 그대로 보내요.
@@ -854,7 +856,7 @@ async function compose(env, kind, date, opt = {}) {
       if (l.unit.startsWith("c:")) touched.add(l.unit.slice(2));
       else { const c = clsOf(l.unit.slice(2)); touched.add(c || l.unit); }
     }
-    for (const r of recs) if (r.hwprev || String(r.note || "").trim() || r.part != null || r.focus != null || r.tests || r.skills) touched.add(clsOf(r.sid) || r.cls || "s:" + r.sid);
+    for (const r of recs) if (r.hwprev || r.writing || String(r.note || "").trim() || r.part != null || r.focus != null || r.tests || r.skills) touched.add(clsOf(r.sid) || r.cls || "s:" + r.sid);
     for (const r of recs) {
       if (holds.get(r.sid) || r.hold === "auto") continue;
       if (!touched.has(clsOf(r.sid) || r.cls || "s:" + r.sid)) holds.set(r.sid, "미작성");
@@ -975,7 +977,7 @@ function hbPlan(cm, hb) {
 // 출석 저장 + 미리보기 다시 만들기 + (켜져 있으면) 학부모 즉시 알림. 출석 버튼이 써요.
 async function setAttend(env, me, st, c, date, att, holdIn) {
     if (att) await run(env, "INSERT INTO records (sid, date, cls, att, by, at) VALUES (?,?,?,?,?,?) ON CONFLICT(sid, date) DO UPDATE SET att=excluded.att, cls=excluded.cls, by=excluded.by, at=excluded.at", st.id, date, c.id, att, me.name, Date.now());
-    else await env.DB.batch([env.DB.prepare("DELETE FROM records WHERE sid=? AND date=? AND hwprev IS NULL AND (note IS NULL OR note='') AND hold IS NULL").bind(st.id, date), env.DB.prepare("UPDATE records SET att=NULL WHERE sid=? AND date=?").bind(st.id, date)]);
+    else await env.DB.batch([env.DB.prepare("DELETE FROM records WHERE sid=? AND date=? AND hwprev IS NULL AND writing IS NULL AND (note IS NULL OR note='') AND hold IS NULL").bind(st.id, date), env.DB.prepare("UPDATE records SET att=NULL WHERE sid=? AND date=?").bind(st.id, date)]);
     for (const k of ["daily", "missing"]) if (await hasMsgs(env, k, date)) await compose(env, k, date, { only: new Set([st.id]) });
     // instant parent alert (today only, once per kind per day)
     const s = await settings(env), on = { in: s.notifyIn, late: s.notifyLate, out: s.notifyOut };
@@ -1188,8 +1190,8 @@ async function api(req, env, path) {
       const hold = HOLD.includes(r.hold) ? r.hold : null;
       if (!r.att && !hold) { stmts.push(env.DB.prepare("DELETE FROM records WHERE sid=? AND date=?").bind(r.id, b.date)); continue; }
       const ts = cleanTests(r.tests), sk = cleanSkills(r.skills);
-      stmts.push(env.DB.prepare("INSERT INTO records (sid, date, cls, att, hwprev, note, by, at, hold, part, focus, tests, skills, mood) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(sid, date) DO UPDATE SET cls=excluded.cls, att=excluded.att, hwprev=excluded.hwprev, note=excluded.note, by=excluded.by, at=excluded.at, hold=excluded.hold, part=excluded.part, focus=excluded.focus, tests=excluded.tests, skills=excluded.skills, mood=excluded.mood")
-        .bind(r.id, b.date, c.id, ATT[r.att] ? r.att : null, HW[r.hwprev] ? r.hwprev : null, clip(r.note, 300), me.name, now, hold, lv(r.part), lv(r.focus), ts.length ? JSON.stringify(ts) : null, sk ? JSON.stringify(sk) : null, MOODS.includes(r.mood) ? r.mood : null));
+      stmts.push(env.DB.prepare("INSERT INTO records (sid, date, cls, att, hwprev, note, by, at, hold, part, focus, tests, skills, mood, writing) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(sid, date) DO UPDATE SET writing=excluded.writing, cls=excluded.cls, att=excluded.att, hwprev=excluded.hwprev, note=excluded.note, by=excluded.by, at=excluded.at, hold=excluded.hold, part=excluded.part, focus=excluded.focus, tests=excluded.tests, skills=excluded.skills, mood=excluded.mood")
+        .bind(r.id, b.date, c.id, ATT[r.att] ? r.att : null, HW[r.hwprev] ? r.hwprev : null, clip(r.note, 300), me.name, now, hold, lv(r.part), lv(r.focus), ts.length ? JSON.stringify(ts) : null, sk ? JSON.stringify(sk) : null, MOODS.includes(r.mood) ? r.mood : null, WR[r.writing] ? r.writing : null));
     }
     if (stmts.length) await env.DB.batch(stmts);
     // keep an unsent preview in step with the record
@@ -1499,11 +1501,11 @@ async function api(req, env, path) {
     const from = isDate(url.searchParams.get("from")) ? url.searchParams.get("from") : monthStart(to);
     const ids = (await myClasses(env, me)).map((c) => c.id);
     if (!ids.length) return json({ rows: [] });
-    const rows = await all(env, `SELECT r.date, c.name AS cname, st.name, r.att, r.hwprev, r.note, r.by, COALESCE(lg.today, lp.today) AS today, COALESCE(lg.hw, lp.hw) AS hw, COALESCE(lg.next, lp.next) AS next
+    const rows = await all(env, `SELECT r.date, c.name AS cname, st.name, r.att, r.hwprev, r.writing, r.note, r.by, COALESCE(lg.today, lp.today) AS today, COALESCE(lg.hw, lp.hw) AS hw, COALESCE(lg.next, lp.next) AS next
       FROM records r JOIN students st ON st.id=r.sid LEFT JOIN classes c ON c.id=r.cls
       LEFT JOIN lessonlog lg ON lg.unit='c:'||r.cls AND lg.date=r.date LEFT JOIN lessonlog lp ON lp.unit='s:'||r.sid AND lp.date=r.date
       WHERE r.date>=? AND r.date<=? AND r.cls IN (${ids.map(() => "?").join(",")}) ORDER BY r.date, c.name, st.name`, from, to, ...ids);
-    return json({ from, to, rows: rows.map((r) => ({ ...r, att: ATT[r.att] || "", hwprev: HW[r.hwprev] || "" })) });
+    return json({ from, to, rows: rows.map((r) => ({ ...r, att: ATT[r.att] || "", hwprev: HW[r.hwprev] || "", writing: WR[r.writing] || "" })) });
   }
 
   /* ----- setup data (read for everyone, write for director) ----- */
