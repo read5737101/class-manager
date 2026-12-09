@@ -167,7 +167,7 @@ const S = { me: null, tab: "day", date: null, today: null, setup: null, day: nul
 const DOW = "일월화수목금토";
 const ATT = [["in", "출석"], ["late", "지각"], ["out", "결석"]];
 const HW = [["done", "완료"], ["part", "미흡"], ["none", "미제출"]];
-const PHR = [["greet", "{인사} 첫인사"], ["close", "{마무리} 끝인사"], ["done", "{숙제 멘트} 숙제 완료일 때"], ["part", "{숙제 멘트} 숙제 미흡일 때"], ["none", "{숙제 멘트} 숙제 미제출일 때"], ["late", "{출석 멘트} 지각일 때"], ["out", "{출석 멘트} 결석일 때"], ["weekGood", "{주간 멘트} 숙제 80% 이상"], ["weekMid", "{주간 멘트} 숙제 50~79%"], ["weekLow", "{주간 멘트} 숙제 50% 미만"]];
+const PHR = [["greet", "{인사} 첫인사"], ["close", "{마무리} 끝인사"], ["done", "{숙제 멘트} 숙제 완료일 때"], ["part", "{숙제 멘트} 숙제 미흡일 때"], ["none", "{숙제 멘트} 숙제 미제출일 때"], ["wnone", "{선생님 한마디} 비워 둔 날 · 라이팅 미완료일 때"], ["late", "{출석 멘트} 지각일 때"], ["out", "{출석 멘트} 결석일 때"], ["weekGood", "{주간 멘트} 숙제 80% 이상"], ["weekMid", "{주간 멘트} 숙제 50~79%"], ["weekLow", "{주간 멘트} 숙제 50% 미만"]];
 const courses = () => (S.settings && S.settings.courses) || [];
 // a curriculum <select> grouped by 과정; onlyCourse limits the list
 function curOptions(list, val, empty, onlyCourse) {
@@ -280,7 +280,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.41 엑셀에 모든 입력 칸";
+const APP_VER = "v11.42 라이팅 미완료 한마디";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
