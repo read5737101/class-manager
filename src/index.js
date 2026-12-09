@@ -1074,7 +1074,11 @@ async function api(req, env, path) {
     const b = await body(), who = "director";
     if (await limited(env, "login:" + who)) return fail(429, "비밀번호를 여러 번 틀렸어요. 30분 뒤에 다시 해 주세요.");
     let ok = false, ver = null;
-    ok = String(b.password || "").trim() === String(env.ADMIN_PASSWORD || "0000"); ver = await getConf(env, "dver");
+    // 원장 비밀번호: 앱에서 정한 비밀번호(처음 설정·관리 탭에서 바꾼 것) 또는 Cloudflare의 ADMIN_PASSWORD.
+    // 둘 다 없을 때만 처음 쓰는 기본값 0000을 받아요.
+    const pw = String(b.password || "").trim(), envPw = String(env.ADMIN_PASSWORD || "").trim(), dpw = await getConf(env, "dpw");
+    ok = (!!envPw && pw === envPw) || (!!dpw && pw && (await pwOk(pw, dpw))) || (!envPw && !dpw && pw === "0000");
+    ver = await getConf(env, "dver");
     if (!ok) { await bump(env, "login:" + who); return fail(401, "비밀번호가 맞지 않아요."); }
     await run(env, "DELETE FROM fails WHERE k=?", "login:" + who);
     return json({ token: await makeToken(env, who, ver) });
