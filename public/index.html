@@ -280,7 +280,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.48 학생 엑셀 등록 정리";
+const APP_VER = "v11.49 모든 학생 매일";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -356,7 +356,7 @@ function applyDraft(el, d) {
 }
 async function renderDay() {
   const m = $("#main");
-  m.innerHTML = dateBar(`<label style="font-size:13px;color:var(--mute);display:flex;gap:5px;align-items:center"><input type="checkbox" id="allc" ${S.allClasses ? "checked" : ""}> 요일 상관없이 모든 반</label><button class="btn sm" id="xlin">📄 엑셀로 불러오기</button>`) + `<div class="seg" id="ctabs" style="margin-bottom:12px;flex-wrap:wrap"></div><div id="dl"><p class="empty">불러오는 중…</p></div>`;
+  m.innerHTML = dateBar(`<label style="display:none"><input type="checkbox" id="allc"></label><button class="btn sm" id="xlin">📄 엑셀로 불러오기</button>`) + `<div class="seg" id="ctabs" style="margin-bottom:12px;flex-wrap:wrap"></div><div id="dl"><p class="empty">불러오는 중…</p></div>`;
   bindDate();
   $("#allc").onchange = (e) => { S.allClasses = e.target.checked; render(); };
   $("#xlin").onclick = importDay;
@@ -370,7 +370,7 @@ async function renderDay() {
   $("#ctabs").hidden = tabs.length <= 1;
   $$("#ctabs button").forEach((b) => (b.onclick = () => { S.course = b.dataset.co; renderDay(); }));
   const cs = S.day.classes.filter((c) => !S.course || courseOf(c) === S.course);
-  if (!cs.length) { $("#dl").innerHTML = `<p class="empty">${dlabel(S.date)}에 수업이 있는 반이 없어요.<br>${S.me.role === "director" ? "관리 탭에서 반과 요일을 만들어 주세요." : "원장님께 반 배정을 부탁드려요."}</p>`; return; }
+  if (!cs.length) { $("#dl").innerHTML = `<p class="empty">${dlabel(S.date)}에 수업이 있는 반이 없어요.<br>${S.me.role === "director" ? "관리 탭에서 반을 만들어 주세요." : "원장님께 반 배정을 부탁드려요."}</p>`; return; }
   $("#dl").innerHTML = `<div class="info" id="attboard"></div>` + cs.map(classCard).join("");
   attBoard();
   cs.forEach((c) => bindClass(c));
@@ -1512,7 +1512,7 @@ async function renderManage() {
       <table><thead><tr><th>이름</th><th>교실</th><th></th></tr></thead><tbody>${D.teachers.map((t) => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(t.room || "")}</td><td style="text-align:right"><button class="btn sm" data-et="${t.id}">수정</button></td></tr>`).join("") || `<tr><td colspan="3" style="color:var(--mute)">아직 선생님이 없어요.</td></tr>`}</tbody></table>
       <button class="btn" style="margin-top:10px" data-et="">+ 선생님 추가</button></div>` : ""}
     <div class="sec"><h3>${dir ? "반" : "내 반"}</h3><p class="sub">그룹수업은 반 전체가 같은 진도로, 개별수업은 학생마다 따로 진도가 넘어가요.</p>
-      <table><thead><tr><th>반</th><th>과정</th><th>종류</th><th>요일·시간</th><th>선생님</th><th>진도표</th>${dir ? "<th></th>" : ""}</tr></thead><tbody>${myCls.map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.course || "-")}</td><td>${c.kind === "group" ? "그룹" : "개별"}</td><td>${c.days.split(",").map((d) => DOW[d]).join("")} ${esc(c.time || "")}</td><td>${esc(tName(c.teacher))}</td><td>${c.rot ? esc(c.rot.split(",").map(curName).join(" → ")) + " → 처음" : esc(curName(c.cur)) + (c.cur ? ` (${c.start}차시부터)` : "")}</td>${dir ? `<td style="text-align:right"><button class="btn sm" data-ec="${c.id}">수정</button></td>` : ""}</tr>`).join("") || `<tr><td colspan="6" style="color:var(--mute)">아직 반이 없어요.</td></tr>`}</tbody></table>
+      <table><thead><tr><th>반</th><th>과정</th><th>종류</th><th>시간</th><th>선생님</th><th>진도표</th>${dir ? "<th></th>" : ""}</tr></thead><tbody>${myCls.map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.course || "-")}</td><td>${c.kind === "group" ? "그룹" : "개별"}</td><td>${esc(c.time || "")}</td><td>${esc(tName(c.teacher))}</td><td>${c.rot ? esc(c.rot.split(",").map(curName).join(" → ")) + " → 처음" : esc(curName(c.cur)) + (c.cur ? ` (${c.start}차시부터)` : "")}</td>${dir ? `<td style="text-align:right"><button class="btn sm" data-ec="${c.id}">수정</button></td>` : ""}</tr>`).join("") || `<tr><td colspan="6" style="color:var(--mute)">아직 반이 없어요.</td></tr>`}</tbody></table>
       ${dir ? `<button class="btn" style="margin-top:10px" data-ec="">+ 반 추가</button>` : ""}</div>
     <div class="sec"><h3>학생</h3><p class="sub">${dir ? "엑셀·PDF를 올리거나 엑셀에서 복사해 붙여 넣으면 한 번에 등록돼요. 같은 이름이 있으면 번호와 반만 바꿔요." : "내 반 학생들이에요."}</p>
       ${dir ? `<div class="bar"><button class="btn dark" id="imp">엑셀 / PDF / 붙여넣기로 등록</button><button class="btn" data-es="">+ 한 명 추가</button><button class="btn" id="bulk" disabled>선택한 학생 한 번에 바꾸기</button><input type="search" id="sq" placeholder="이름·반 검색 (반 이름으로 찾고 모두 고르기)" style="flex:1;min-width:120px;border:1.5px solid var(--line);border-radius:10px;padding:7px 10px"></div>` : ""}
@@ -1727,11 +1727,11 @@ function fillRot(id, course) {
 }
 const readRot = (id) => $$(`#${id} select`).map((x) => x.value).filter(Boolean);
 function editClass(c) {
-  const D = S.setup, days = c ? c.days.split(",") : ["1", "2", "3", "4", "5"];
+  const D = S.setup, days = c ? c.days.split(",") : ["0", "1", "2", "3", "4", "5", "6"];
   modal(`<h3>${c ? "반 수정" : "반 추가"}</h3><div class="grid">${field("c_n", "반 이름", c && c.name)}${sel("c_k", "수업 종류", [["private", "개별수업 (학생마다 진도)"], ["group", "그룹수업 (반 전체 같은 진도)"]], c ? c.kind : "private")}
     ${field("c_t", "시간", c && c.time, 'placeholder="예: 16:00"')}${sel("c_te", "담당 선생님", [["", "미배정 (모든 선생님이 함께)"], ...D.teachers.map((t) => [t.id, t.name + (t.room ? " · " + t.room : "")])], c && c.teacher)}
     ${sel("c_co", "과정", [["", "과정 없음"], ...courses().map((x) => [x, x])], c ? c.course : S.course || "")}${field("c_s", "시작 차시 (첫 수업 기준)", c ? c.start : 1, 'type="number" min="1"')}</div>
-    <div class="f" style="margin-top:10px"><label>수업 요일</label><div class="days">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" value="${d}" ${days.includes(String(d)) ? "checked" : ""}><span>${DOW[d]}</span></label>`).join("")}</div>
+    <div class="f" style="margin-top:10px;display:none"><label>수업 요일</label><div class="days">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" value="${d}" ${days.includes(String(d)) ? "checked" : ""}><span>${DOW[d]}</span></label>`).join("")}</div>
     <small>개별수업 반은 학생마다 진도표·시작 차시를 학생 수정에서 따로 정할 수 있어요. 정하지 않으면 반 진도표를 써요.</small></div>
     ${rotEditor("c_rot", c ? (c.rot ? c.rot.split(",") : c.cur ? [c.cur] : []) : [], "반 진도표 · 수업 순서")}${foot(!!c)}`);
   const fillCur = () => fillRot("c_rot", $("#c_co").value || null);
@@ -1748,7 +1748,7 @@ function bulkStudents(ids) {
       ${sel("b_co", "과정 (진도표 고르기용)", [["", "전체"], ...courses().map((x) => [x, x])], "")}
       ${rotEditor("b_rot", [], "수업 순서 (모두 비우면 반 설정을 따라가요)")}
       ${field("b_st", "시작 차시 (비우면 그대로)", "", 'type="number" min="1" placeholder="그대로"')}</div>
-    <div class="f" style="margin-top:10px"><label><input type="checkbox" id="b_on_d"> 오는 요일 바꾸기</label><div class="days" id="b_days">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" value="${d}"><span>${DOW[d]}</span></label>`).join("")}</div><small>모두 비우면 반 요일을 따라가요.</small></div>
+    <div class="f" style="margin-top:10px;display:none"><label><input type="checkbox" id="b_on_d"> 오는 요일 바꾸기</label><div class="days" id="b_days">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" value="${d}"><span>${DOW[d]}</span></label>`).join("")}</div><small>모두 비우면 반 요일을 따라가요.</small></div>
     <div class="bar" style="margin-top:14px"><span class="sp"></span><button class="btn" onclick="closeModal()">취소</button><button class="btn dark" id="bsave">${ids.length}명 바꾸기</button></div>`);
   const fill = () => fillRot("b_rot", $("#b_co").value || null);
   $("#b_co").onchange = fill; fill();
@@ -1768,7 +1768,7 @@ function editStudent(s) {
   modal(`<h3>${s ? "학생 수정" : "학생 추가"}</h3><div class="grid">${field("s_n", "이름", s && s.name)}${field("s_p", "학부모 휴대폰", s && s.phone, 'type="tel" inputmode="numeric" placeholder="01012345678"')}
     ${sel("s_c", "반", [["", "반 없음"], ...D.classes.map((c) => [c.id, c.name])], s && s.cls)}${sel("s_co", "과정 (진도표 고르기용)", [["", "전체"], ...courses().map((x) => [x, x])], s && s.cur ? (D.curricula.find((x) => x.id === s.cur) || {}).course || "" : "")}
     ${field("s_st", "개별 시작 차시", s ? s.start : 1, 'type="number" min="1"')}</div>
-    <div class="f" style="margin-top:10px"><label>오는 요일</label><div class="days" id="s_days">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" value="${d}" ${s && s.days && s.days.split(",").includes(String(d)) ? "checked" : ""}><span>${DOW[d]}</span></label>`).join("")}</div>
+    <div class="f" style="margin-top:10px;display:none"><label>오는 요일</label><div class="days" id="s_days">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" value="${d}" ${s && s.days && s.days.split(",").includes(String(d)) ? "checked" : ""}><span>${DOW[d]}</span></label>`).join("")}</div>
     <small>비워 두면 반 요일과 같아요. 고르면 그 요일에만 오늘 수업 화면에 나와요.</small></div>${rotEditor("s_rot", s ? (s.rot ? s.rot.split(",") : s.cur ? [s.cur] : []) : [], "개별 진도표 · 수업 순서 (개별수업만, 비우면 반 설정)")}${foot(!!s)}`);
   const fillS = () => fillRot("s_rot", $("#s_co").value || null);
   $("#s_co").onchange = fillS; fillS();
@@ -1840,15 +1840,15 @@ function studentsFromRows(rows) {
   return out;
 }
 function importStudents() {
-  modal(`<h3>학생 한 번에 등록</h3><p class="sub" style="color:var(--mute);font-size:13px;margin:0 0 10px">엑셀·PDF 파일을 고르거나, 엑셀에서 "이름 / 반 / 요일 / 학부모 번호" 칸을 복사해 붙여 넣어 주세요. 반 이름이 같으면 그 반으로, 없는 반이면 새로 만들어져요. 요일(예: 월수금)을 쓰면 그 요일에만 오늘 수업에 나와요.</p>
+  modal(`<h3>학생 한 번에 등록</h3><p class="sub" style="color:var(--mute);font-size:13px;margin:0 0 10px">엑셀·PDF 파일을 고르거나, 엑셀에서 "학생이름 / 학부모 번호 / 반" 칸을 복사해 붙여 넣어 주세요. 반을 비우면 클래스1로 들어가요. 반 이름이 같으면 그 반으로, 없는 반이면 새로 만들어져요.</p>
     <div class="bar"><input type="file" id="if" accept=".xlsx,.xls,.csv,.pdf"></div>
-    <textarea class="paste" id="ip" placeholder="이름	반	요일	학부모 번호
-김하늘	Phonics A	월수금	010-1234-5678"></textarea>
+    <textarea class="paste" id="ip" placeholder="학생이름	학부모 번호	반
+김하늘	010-1234-5678	클래스1"></textarea>
     <div id="iprev" style="margin-top:10px;font-size:14px"></div>
     <div class="bar" style="margin-top:12px"><span class="sp"></span><button class="btn" onclick="closeModal()">닫기</button><button class="btn dark" id="igo" disabled>등록하기</button></div><p class="err" id="merr"></p>`);
   let list = [];
   const show = () => {
-    $("#iprev").innerHTML = list.length ? `<b>${list.length}명</b>을 읽었어요. 번호 있음 ${list.filter((x) => x.phone).length}명 · 반 배정 ${list.filter((x) => x.cls).length}명<div style="max-height:180px;overflow:auto;margin-top:6px;color:var(--ink2)">${list.slice(0, 200).map((x) => `${esc(x.name)} · ${esc(x.cls || "반 없음")}${S.setup.classes.some((c) => c.name.replace(/\s+/g, "") === String(x.cls).replace(/\s+/g, "")) || !x.cls ? "" : " <span class=\"tag\">새 반</span>"} · ${x.days ? esc(x.days) : "반 요일"} · ${x.phone ? esc(x.phone) : "번호 없음"}`).join("<br>")}</div>` : "";
+    $("#iprev").innerHTML = list.length ? `<b>${list.length}명</b>을 읽었어요. 번호 있음 ${list.filter((x) => x.phone).length}명 · 반 배정 ${list.filter((x) => x.cls).length}명<div style="max-height:180px;overflow:auto;margin-top:6px;color:var(--ink2)">${list.slice(0, 200).map((x) => `${esc(x.name)} · ${esc(x.cls || "반 없음")}${S.setup.classes.some((c) => c.name.replace(/\s+/g, "") === String(x.cls).replace(/\s+/g, "")) || !x.cls ? "" : " <span class=\"tag\">새 반</span>"} · ${x.phone ? esc(x.phone) : "번호 없음"}`).join("<br>")}</div>` : "";
     $("#igo").disabled = !list.length;
   };
   $("#ip").oninput = () => { list = studentsFromRows(textRows($("#ip").value)); show(); };

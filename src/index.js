@@ -303,6 +303,11 @@ async function init(env) {
       // columns added later; ignore "duplicate column" on databases that already have them
       for (const sql of ["ALTER TABLE records ADD COLUMN part INTEGER", "ALTER TABLE records ADD COLUMN focus INTEGER", "ALTER TABLE records ADD COLUMN tests TEXT", "ALTER TABLE records ADD COLUMN skills TEXT", "ALTER TABLE records ADD COLUMN mood TEXT", "ALTER TABLE records ADD COLUMN writing TEXT", "ALTER TABLE curricula ADD COLUMN course TEXT", "ALTER TABLE classes ADD COLUMN course TEXT", "ALTER TABLE curricula ADD COLUMN loop INTEGER NOT NULL DEFAULT 1", "ALTER TABLE lessonlog ADD COLUMN cur TEXT", "ALTER TABLE classes ADD COLUMN rot TEXT", "ALTER TABLE students ADD COLUMN rot TEXT", "ALTER TABLE lessonlog ADD COLUMN ncur TEXT", "ALTER TABLE lessonlog ADD COLUMN nseq INTEGER", "ALTER TABLE msgs ADD COLUMN vars TEXT", "ALTER TABLE msgs ADD COLUMN ata TEXT", "ALTER TABLE msgs ADD COLUMN style TEXT", "ALTER TABLE students ADD COLUMN days TEXT", "ALTER TABLE msgs ADD COLUMN kakao INTEGER NOT NULL DEFAULT 1", "ALTER TABLE msgs ADD COLUMN sends INTEGER NOT NULL DEFAULT 0", "ALTER TABLE records ADD COLUMN hold TEXT", "ALTER TABLE msgs ADD COLUMN hold TEXT", "ALTER TABLE media ADD COLUMN store TEXT", "ALTER TABLE students ADD COLUMN hb TEXT", "ALTER TABLE students ADD COLUMN hbcode TEXT"]) await env.DB.prepare(sql).run().catch(() => {});
       // one-time: attendance alerts (등원·지각·결석) off — the daily report already carries 출석
+      // one-time: 개별수업 학원이라 등원 요일이 정해져 있지 않아요 → 모든 반 월~일, 학생별 요일은 지워요 (매일 오늘 수업에 보여요)
+      if (!(await getConf(env, "mig_alldays"))) {
+        await env.DB.batch([env.DB.prepare("UPDATE classes SET days='0,1,2,3,4,5,6'"), env.DB.prepare("UPDATE students SET days=NULL")]);
+        await setConf(env, "mig_alldays", "1");
+      }
       if (!(await getConf(env, "mig_notify_off"))) {
         const raw = await getConf(env, "settings");
         if (raw) { try { const o = JSON.parse(raw); o.notifyIn = o.notifyLate = o.notifyOut = false; await setConf(env, "settings", JSON.stringify(o)); } catch {} }
@@ -1105,7 +1110,7 @@ async function api(req, env, path) {
   /* ----- day view ----- */
   if (path === "/api/day" && M === "GET") {
     const date = isDate(url.searchParams.get("date")) ? url.searchParams.get("date") : today();
-    const all_ = url.searchParams.get("all") === "1";
+    const all_ = true; // 요일을 쓰지 않아요: 모든 반·모든 학생을 매일 보여 줘요
     // a student with own days comes only on those days; others follow the class days
     const dd = String(dow(date)), onDay = (days) => String(days || "").split(",").includes(dd);
     const own = await all(env, "SELECT cls, days FROM students WHERE active=1 AND days IS NOT NULL");
@@ -1772,7 +1777,7 @@ async function api(req, env, path) {
     let madeCls = 0;
     for (const x of list) {
       const k = String(x.cls || "").replace(/\s+/g, ""); if (!k || byName.has(k)) continue;
-      const ds = [...new Set(list.filter((y) => String(y.cls || "").replace(/\s+/g, "") === k).flatMap((y) => (parseDays(y.days) || "").split(",").filter(Boolean)))].sort().join(",") || "1,2,3,4,5";
+      const ds = "0,1,2,3,4,5,6"; // 새 반은 월~일 (등원 요일이 정해져 있지 않아요)
       const id = rand(6); await run(env, "INSERT INTO classes (id, name, kind, days, sort) VALUES (?,?,?,?,?)", id, clip(String(x.cls).trim(), 30), "private", ds, Date.now() % 100000);
       byName.set(k, id); madeCls++;
     }
@@ -1783,7 +1788,7 @@ async function api(req, env, path) {
     for (const x of list) {
       const name = clip(x.name, 30); if (!name) continue;
       const phone = /^01\d{8,9}$/.test(digits(x.phone)) ? digits(x.phone) : "";
-      const cls = x.cls ? byName.get(String(x.cls).replace(/\s+/g, "")) || null : null, days = parseDays(x.days);
+      const cls = x.cls ? byName.get(String(x.cls).replace(/\s+/g, "")) || null : null, days = null; // 요일은 쓰지 않아요 (매일)
       const same = existing.filter((e) => e.name === name);
       const hit = same.find((e) => phone && e.phone === phone) || (same.length === 1 ? same[0] : null);
       if (hit) { stmts.push(env.DB.prepare("UPDATE students SET phone=COALESCE(NULLIF(?,''), phone), cls=COALESCE(?, cls), days=COALESCE(?, days) WHERE id=?").bind(phone, cls, days, hit.id)); updated++; }
