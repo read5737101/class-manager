@@ -281,7 +281,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.57 엑셀 저장 결과 안내";
+const APP_VER = "v11.58 라이팅 빈칸 = 완료";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -607,7 +607,7 @@ function stuRow(c, s) {
       <button type="button" class="btn sm" data-evt="tests">${jp(r.tests, []).length ? `점수 ${jp(r.tests, []).length} ✎` : "+ 점수"}</button>
       <button type="button" class="btn sm" data-evt="skills">${jp(r.skills, null) ? "영역 평가 ✎" : "+ 영역 평가"}</button>
       ${S.day.media ? `<label class="btn sm" style="display:inline-flex;align-items:center;gap:4px">사진·영상${(s.media || []).length ? ` ${s.media.length}` : ""}<input type="file" accept="image/*,video/*" multiple hidden data-up="${s.id}"></label>` : ""}</div>
-    <div class="line" style="margin-top:6px"><small>라이팅</small>${evSeg('data-ev="writing"', WRS, r.writing)}</div>
+    <div class="line" style="margin-top:6px"><small>라이팅</small>${evSeg('data-ev="writing"', WRS, r.writing)}<span class="moodhint">비워 두면 완료로 봐요</span></div>
     <div class="line" style="margin-top:6px"><small>참여도</small>${evSeg('data-ev="part"', LVS, r.part)}</div>
     <div class="line" style="margin-top:6px"><small>집중도</small>${evSeg('data-ev="focus"', LVS, r.focus)}</div>
     <div class="line" style="margin-top:6px"><small>컨디션</small>${evSeg('data-ev="mood"', MOODS, r.mood)}<span class="moodhint">강사만 보는 표시예요 (학부모께는 안 가요)</span></div>
@@ -688,7 +688,7 @@ async function uploadMedia(c, sid, files) {
 function classCard(c) {
   const done = c.students.filter((s) => s.rec).length;
   const hc = (v) => c.students.filter((s) => s.rec && s.rec.hwprev === v).length;
-  const wc = c.students.filter((s) => s.rec && s.rec.writing === "done").length;
+  const wc = c.students.filter((s) => s.rec && (s.rec.att === "in" || s.rec.att === "late") && s.rec.writing !== "none").length; // 비워 둔 칸 = 완료
   const hwSum = done ? `${wc ? `<span class="tag go">라이팅 완료 ${wc}</span>` : ""}<span class="tag go">숙제 완료 ${hc("done")}</span>${hc("part") ? `<span class="tag warn">미흡 ${hc("part")}</span>` : ""}${hc("none") ? `<span class="tag bad">미제출 ${hc("none")}</span>` : ""}` : "";
   return `<div class="card" data-cid="${c.id}"><div class="hd"><h3>${esc(c.name)}</h3><span class="tag">${c.kind === "group" ? "그룹" : "개별"}</span>${c.time ? `<span class="tag">${esc(c.time)}</span>` : ""}
     <span class="sp"></span>${hwSum}${done ? `<span class="tag go">${done}/${c.students.length} 저장</span>` : `<span class="tag">${c.students.length}명</span>`}</div>

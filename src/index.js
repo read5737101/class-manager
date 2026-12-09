@@ -103,6 +103,8 @@ async function hasMsgs(env, kind, date) { return !!(await getConf(env, `composed
 const HW = { done: "완료", part: "미흡", none: "미제출" };
 // 그날 라이팅을 완성하고 갔는지
 const WR = { done: "완료", none: "미완료" };
+// 라이팅 칸을 비워 둔 날은 '완료'로 봐요 (미완료일 때만 표시하면 돼요). 결석한 날은 해당 없음.
+const wrOf = (r) => (!r || r.att === "out" ? "" : r.writing === "none" ? "none" : "done");
 const MOODS = ["g", "o", "r"]; // 강사용 컨디션 신호등: g 초록(안정) · o 주황(요즘 힘들어함) · r 빨강(퇴원 위험 높음). 학부모에게는 보이지 않아요.
 /* ---------- 선생님 한마디 다듬기 (AI) ----------
    ANTHROPIC_API_KEY 비밀값이 있으면 Claude로, 없으면 Cloudflare Workers AI(무료 한도)로 다듬어요. */
@@ -210,13 +212,13 @@ async function gbFacts(env, sid, from, to) {
     dates.push(r.date);
     const L = g && g.cur && g.seq ? await one(env, "SELECT title, content FROM lessons WHERE cur=? AND seq=?", g.cur, g.seq) : null;
     const parts = [g && g.cur && curName.get(g.cur) ? `[${curName.get(g.cur)}]` : "", g && g.today ? `수업: ${g.today}` : "", L && L.content && L.content !== (g && g.today) ? `내용: ${L.content}` : "",
-      g && g.hw ? `숙제: ${g.hw}` : "", r.hwprev ? `지난 숙제 ${HW[r.hwprev]}` : "", r.writing ? `라이팅 ${WR[r.writing]}` : "", r.att === "late" ? "지각" : "", lv(r.part) ? `참여 ${LV[r.part]}` : "", r.note ? `선생님 한마디: ${r.note}` : ""].filter(Boolean);
+      g && g.hw ? `숙제: ${g.hw}` : "", r.hwprev ? `지난 숙제 ${HW[r.hwprev]}` : "", `라이팅 ${WR[wrOf(r)]}`, r.att === "late" ? "지각" : "", lv(r.part) ? `참여 ${LV[r.part]}` : "", r.note ? `선생님 한마디: ${r.note}` : ""].filter(Boolean);
     lines.push(`${r.date} ${parts.join(" / ")}`);
   }
   const hws = rs.filter((r) => r.hwprev), done = hws.filter((r) => r.hwprev === "done").length;
-  // 라이팅: 이 기간에 등원한 날 중 라이팅을 완료한 날 (라이팅을 체크하지 않은 날은 완료가 아닌 것으로 셈)
-  const ws = rs.filter((r) => r.att !== "out"), wdone = ws.filter((r) => r.writing === "done").length;
-  return { st, c, teacher: tch ? tch.name : "", dates, lines, stats: { lessons: dates.length, out: rs.filter((r) => r.att === "out").length, late: rs.filter((r) => r.att === "late").length, hwRate: hws.length ? done / hws.length : null, writing: ws.length, writingDone: wdone, writingRate: ws.length && rs.some((r) => r.writing) ? wdone / ws.length : null } };
+  // 라이팅: 이 기간에 등원한 날 중 라이팅을 완료한 날 (칸을 비워 둔 날은 완료로 셈)
+  const ws = rs.filter((r) => r.att !== "out"), wdone = ws.filter((r) => wrOf(r) === "done").length;
+  return { st, c, teacher: tch ? tch.name : "", dates, lines, stats: { lessons: dates.length, out: rs.filter((r) => r.att === "out").length, late: rs.filter((r) => r.att === "late").length, hwRate: hws.length ? done / hws.length : null, writing: ws.length, writingDone: wdone, writingRate: ws.length ? wdone / ws.length : null } };
 }
 async function gbGenerate(env, s, F, from, to) {
   const hw = F.stats.hwRate == null ? "기록 없음" : F.stats.hwRate >= 0.8 ? "대부분 성실히 해 옴" : F.stats.hwRate >= 0.5 ? "절반 이상 해 옴" : "자주 놓침";
@@ -795,7 +797,7 @@ async function dailyFor(env, s, st, date, kind = "daily") {
     "학원": s.academy, "학생명": st.name, "반": c ? c.name : "", "날짜": dLabel(date), "지난 숙제 내용": await prevHwText(env, st, c, date),
     ...(await (async () => { const u = kind === "daily" ? await photoLink(env, s, st.id, date) : ""; return { "사진 링크": u ? "오늘 수업 사진 보기 ▶ " + u : "", "사진 주소": u, "사진코드": `${st.id}.${await gallerySig(env, st.id)}` }; })()),
     "출석": ATT[r.att] || "", "오늘 할 일": r.att === "out" ? "" : log ? log.today : "", "다음 수업": log ? log.next : "",
-    "숙제": log ? log.hw : "", "지난 숙제 결과": HW[r.hwprev] || "", "라이팅": r.att === "out" ? "" : WR[r.writing] || "", "라이팅 완성": r.att === "out" ? "" : WR[r.writing] || "", "선생님 한마디": r.note ? plus(r.note) : evOn ? basicNote : "",
+    "숙제": log ? log.hw : "", "지난 숙제 결과": HW[r.hwprev] || "", "라이팅": WR[wrOf(r)] || "", "라이팅 완성": WR[wrOf(r)] || "", "선생님 한마디": r.note ? plus(r.note) : evOn ? basicNote : "",
   });
 }
 // Homework missed since the last warning sent to this parent; a message when it reaches the set count.
@@ -1638,7 +1640,7 @@ async function api(req, env, path) {
       FROM records r JOIN students st ON st.id=r.sid LEFT JOIN classes c ON c.id=r.cls
       LEFT JOIN lessonlog lg ON lg.unit='c:'||r.cls AND lg.date=r.date LEFT JOIN lessonlog lp ON lp.unit='s:'||r.sid AND lp.date=r.date
       WHERE r.date>=? AND r.date<=? AND r.cls IN (${ids.map(() => "?").join(",")}) ORDER BY r.date, c.name, st.name`, from, to, ...ids);
-    return json({ from, to, rows: rows.map((r) => ({ ...r, att: ATT[r.att] || "", hwprev: HW[r.hwprev] || "", writing: WR[r.writing] || "" })) });
+    return json({ from, to, rows: rows.map((r) => ({ ...r, att: ATT[r.att] || "", hwprev: HW[r.hwprev] || "", writing: r.att ? WR[wrOf(r)] || "" : WR[r.writing] || "" })) });
   }
 
   /* ----- setup data (read for everyone, write for director) ----- */
