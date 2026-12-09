@@ -281,7 +281,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.52 텀 종료 레포트";
+const APP_VER = "v11.53 라이팅 완료 = 등원 중";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -1287,7 +1287,7 @@ async function renderGb() {
     <div class="sec"><h3>저장된 텀 종료 레포트</h3><div id="gbsaved"><p class="empty">불러오는 중…</p></div></div>`;
   let d; try { d = await api("/api/gb/students"); } catch (e) { $("#gbst").innerHTML = esc(e.message); return; }
   const drawSt = () => { const q = GB.q.trim(); const list = d.students.filter((x) => !q || x.name.includes(q)); $("#gbst").innerHTML = list.length ? list.map((x) => `<button type="button" data-gs="${x.id}" class="${GB.sid === x.id ? "on" : ""}">${esc(x.name)}${x.left ? ' <small style="opacity:.7">퇴원</small>' : x.cname ? ` <small style="opacity:.6">${esc(x.cname)}</small>` : ""}</button>`).join("") : '<span style="color:var(--mute);font-size:13px">맞는 학생이 없어요</span>'; };
-  const src = async () => { if (!GB.sid) return; $("#gbsrc").textContent = "기록 확인 중…"; try { const r = await api("/api/gb/source", { sid: GB.sid, from: GB.from, to: GB.to }); $("#gbsrc").innerHTML = r.dates.length ? `근거 수업 기록 <b style="color:var(--ink)">${r.dates.length}건</b> · 결석 ${r.stats.out}회${r.stats.writing ? ` · 라이팅 완료 ${r.stats.writingDone}/${r.stats.writing}회` : ""}${r.teacher ? ` · 담당 ${esc(r.teacher)}` : ""}` : '<span style="color:var(--bad)">이 기간에 저장된 수업 기록이 없어요</span>'; } catch (e) { $("#gbsrc").textContent = e.message; } };
+  const src = async () => { if (!GB.sid) return; $("#gbsrc").textContent = "기록 확인 중…"; try { const r = await api("/api/gb/source", { sid: GB.sid, from: GB.from, to: GB.to }); $("#gbsrc").innerHTML = r.dates.length ? `근거 수업 기록 <b style="color:var(--ink)">${r.dates.length}건</b> · 결석 ${r.stats.out}회${r.stats.writing ? ` · 라이팅 완료 <b style="color:var(--ink)">${r.stats.writingDone}회</b> (등원 ${r.stats.writing}회 중)` : ""}${r.teacher ? ` · 담당 ${esc(r.teacher)}` : ""}` : '<span style="color:var(--bad)">이 기간에 저장된 수업 기록이 없어요</span>'; } catch (e) { $("#gbsrc").textContent = e.message; } };
   drawSt(); src();
   $("#gbsaved").innerHTML = d.saved.length ? d.saved.map((g) => `<div class="msg" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(g.name)}</b><span style="color:var(--mute);font-size:13px">${gbPeriod(g.dfrom, g.dto)} · ${esc(g.by || "")} · ${new Date(g.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span><span class="sp"></span><button class="btn sm" data-go="${g.id}">열기</button><button class="btn sm" data-gdel="${g.id}">지우기</button></div>`).join("") : '<p class="empty">아직 만든 레포트가 없어요</p>';
   $("#gbq").oninput = (e) => { GB.q = e.target.value; drawSt(); };

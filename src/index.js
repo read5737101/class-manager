@@ -209,8 +209,9 @@ async function gbFacts(env, sid, from, to) {
     lines.push(`${r.date} ${parts.join(" / ")}`);
   }
   const hws = rs.filter((r) => r.hwprev), done = hws.filter((r) => r.hwprev === "done").length;
-  const ws = rs.filter((r) => r.att !== "out" && r.writing), wdone = ws.filter((r) => r.writing === "done").length;
-  return { st, c, teacher: tch ? tch.name : "", dates, lines, stats: { lessons: dates.length, out: rs.filter((r) => r.att === "out").length, late: rs.filter((r) => r.att === "late").length, hwRate: hws.length ? done / hws.length : null, writing: ws.length, writingDone: wdone, writingRate: ws.length ? wdone / ws.length : null } };
+  // 라이팅: 이 기간에 등원한 날 중 라이팅을 완료한 날 (라이팅을 체크하지 않은 날은 완료가 아닌 것으로 셈)
+  const ws = rs.filter((r) => r.att !== "out"), wdone = ws.filter((r) => r.writing === "done").length;
+  return { st, c, teacher: tch ? tch.name : "", dates, lines, stats: { lessons: dates.length, out: rs.filter((r) => r.att === "out").length, late: rs.filter((r) => r.att === "late").length, hwRate: hws.length ? done / hws.length : null, writing: ws.length, writingDone: wdone, writingRate: ws.length && rs.some((r) => r.writing) ? wdone / ws.length : null } };
 }
 async function gbGenerate(env, s, F, from, to) {
   const hw = F.stats.hwRate == null ? "기록 없음" : F.stats.hwRate >= 0.8 ? "대부분 성실히 해 옴" : F.stats.hwRate >= 0.5 ? "절반 이상 해 옴" : "자주 놓침";
