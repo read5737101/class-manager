@@ -85,6 +85,15 @@ input:focus,textarea:focus,select:focus{border-color:var(--ink)!important}
 .note{margin-top:8px}
 .mini{font-size:13px;color:var(--ink2);margin:0 0 8px}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px}
+/* 오늘 온 학생 고르기 */
+.pick{background:var(--paper);border-radius:12px;padding:10px 12px;margin:8px 0 4px}
+.pickhd{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.pickhd small{color:var(--mute)}.pickhd label{margin-left:auto;font-size:13px;color:var(--ink2);display:flex;gap:5px;align-items:center}
+.pickl{display:flex;gap:6px;flex-wrap:wrap}
+.pickl button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-size:15px;font-weight:700;cursor:pointer;color:var(--ink)}
+.pickl button.in{background:var(--go);border-color:var(--go);color:#fff}.pickl button.late{background:var(--warn);border-color:var(--warn);color:#fff}
+.pickl button.out{border-color:var(--bad);color:var(--bad);text-decoration:line-through}
+.pickl button:disabled{opacity:.5}
+.pickempty{color:var(--mute);font-size:14px;padding:14px 4px}
 .savebar{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));margin-top:12px;display:flex;gap:8px;justify-content:flex-end}
 .savebar .btn{box-shadow:0 4px 14px rgba(28,36,51,.15)}
 .empty{color:var(--mute);text-align:center;padding:40px 12px}
@@ -263,7 +272,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.32 알림톡만 보내기";
+const APP_VER = "v11.33 오늘 온 학생 고르기";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -539,7 +548,10 @@ function classCard(c) {
     <span class="sp"></span>${hwSum}${done ? `<span class="tag go">${done}/${c.students.length} 저장</span>` : `<span class="tag">${c.students.length}명</span>`}</div>
     <div class="bd">
       ${c.kind === "group" ? lessonBox(c.unit, "c") + (c.unit && c.unit.prevHw ? `<div class="prevhw">지난 숙제: ${esc(c.unit.prevHw)}</div>` : "") : ""}
-      ${c.students.length ? `<div class="quick"><button type="button" class="btn sm" data-all-att>모두 출석</button><button type="button" class="btn sm" data-all-hw>모두 숙제 완료</button></div>` + c.students.map((s) => stuRow(c, s)).join("") : `<p class="empty" style="padding:16px">이 반에 학생이 없어요.</p>`}
+      ${c.students.length ? `<div class="pick"><div class="pickhd"><b>오늘 온 학생</b><small>이름을 누르면 출석으로 저장되고 아래에 작성 칸이 열려요. 다시 누르면 빠져요.</small><label><input type="checkbox" data-showall ${S.showAll && S.showAll.has(c.id) ? "checked" : ""}> 모두 펼치기</label></div>
+        <div class="pickl">${c.students.map((s) => `<button type="button" data-pk="${s.id}">${esc(s.name)}</button>`).join("")}</div></div>
+        <p class="pickempty" data-pickempty hidden>오늘 온 학생 이름을 눌러 주세요. 고른 학생만 작성하고 학부모님께 보내요.</p>
+        <div class="quick"><button type="button" class="btn sm" data-all-att>모두 출석</button><button type="button" class="btn sm" data-all-hw>모두 숙제 완료</button></div>` + c.students.map((s) => stuRow(c, s)).join("") : `<p class="empty" style="padding:16px">이 반에 학생이 없어요.</p>`}
       <div class="savebar"><button type="button" class="btn go" data-save>저장하기</button></div>
     </div></div>`;
 }
@@ -565,11 +577,16 @@ function bindClass(c) {
   };
   { const d = readDraft(date, c.id); if (d) { applyDraft(el, d); mark(); el.classList.add("open"); } }
   $(".hd", el).onclick = () => el.classList.toggle("open");
-  el.addEventListener("click", (e) => {
+  syncPick(c, el, true);
+  const sa = $("[data-showall]", el);
+  if (sa) sa.onchange = () => { S.showAll = S.showAll || new Set(); sa.checked ? S.showAll.add(c.id) : S.showAll.delete(c.id); syncPick(c, el, true); };
+  el.addEventListener("click", async (e) => {
+    const pk = e.target.closest("[data-pk]");
+    if (pk) { await pickToggle(c, el, pk); return; }
     const b = e.target.closest(".seg button");
     if (b) {
       const seg = b.parentElement;
-      if (seg.classList.contains("att")) { if (!b.classList.contains("on")) setAtt(c, b.closest(".stu"), b.dataset.v); return; }
+      if (seg.classList.contains("att")) { if (!b.classList.contains("on")) setAtt(c, b.closest(".stu"), b.dataset.v).then(() => syncPick(c, el)); return; }
       if (seg.classList.contains("hold")) { setHold(b.closest(".stu"), b.classList.contains("on") && b.dataset.v ? "" : b.dataset.v); mark(); return; }
       $$("button", seg).forEach((x) => x.classList.toggle("on", x === b && !((seg.classList.contains("hw") || seg.classList.contains("ev")) && b.classList.contains("on")))); mark(); return;
     }
@@ -612,9 +629,9 @@ function bindClass(c) {
       const rows = $$(".stu", el).filter((r) => !$(".seg.att .on", r));
       if (!rows.length) return toast("모두 출석 체크돼 있어요");
       if (S.settings.notifyIn && S.date === S.today && !confirm(`${rows.length}명을 출석으로 저장하고 학부모님께 등원 문자를 보낼까요?`)) return;
-      rows.forEach((r) => setAtt(c, r, "in", true)); return;
+      Promise.all(rows.map((r) => setAtt(c, r, "in", true))).then(() => syncPick(c, el, true)); return;
     }
-    if (e.target.closest("[data-all-hw]")) { $$(".seg.hw", el).forEach((s) => $$("button", s).forEach((x) => x.classList.toggle("on", x.dataset.v === "done"))); mark(); return; }
+    if (e.target.closest("[data-all-hw]")) { $$(".stu:not([hidden]) .seg.hw", el).forEach((s) => $$("button", s).forEach((x) => x.classList.toggle("on", x.dataset.v === "done"))); mark(); return; }
     if (e.target.closest("[data-save]")) saveClass(c, el);
   });
   el.addEventListener("input", (e) => {
@@ -665,6 +682,41 @@ async function polishBtn(c, b) {
     inp.value = r.text; mark(); toast("다듬었어요. 읽어 보고 필요하면 고쳐 주세요");
   } catch (e) { toast(e.message); }
   b.disabled = false; b.textContent = old;
+}
+/* ----- 오늘 온 학생 고르기: 고른(출석·지각) 학생만 작성 칸을 펼치고, 안 고른 학생은 기록·문자가 없어요 ----- */
+const cameIn = (s) => !!(s.rec && (s.rec.att === "in" || s.rec.att === "late"));
+// rows=true면 펼침/접힘도 다시 맞춰요 (출석 버튼으로 결석을 눌렀을 때는 칸이 갑자기 사라지지 않게 칩 색만 바꿔요)
+function syncPick(c, el, rows) {
+  const all_ = S.showAll && S.showAll.has(c.id);
+  for (const s of c.students) {
+    const b = $(`[data-pk="${s.id}"]`, el), a = (s.rec && s.rec.att) || "";
+    if (b) b.className = a;
+    const row = $(`.stu[data-sid="${s.id}"]`, el);
+    if (row && (rows || cameIn(s))) row.hidden = !(all_ || cameIn(s) || (!rows && !row.hidden));
+  }
+  const empty = $("[data-pickempty]", el); if (empty) empty.hidden = all_ || c.students.some(cameIn);
+}
+async function pickToggle(c, el, b) {
+  const sid = b.dataset.pk, st = c.students.find((x) => x.id === sid), row = $(`.stu[data-sid="${sid}"]`, el);
+  if (!st || !row) return;
+  b.disabled = true;
+  try {
+    if (!cameIn(st)) {
+      if (S.settings.notifyIn && S.date === S.today && !S.pickOk) { if (!confirm(`${st.name} 출석으로 저장하면 학부모님께 등원 문자가 바로 가요. 계속할까요?\n(오늘은 다시 묻지 않아요)`)) return; S.pickOk = true; }
+      await setAtt(c, row, "in");
+      if (cameIn(st)) row.hidden = false;
+    } else {
+      const written = $(".seg.hw .on, .seg.ev .on", row) || ($("[data-f=note]", row) || {}).value || $$("[data-t=s]", row).some((x) => x.value);
+      if (written && !confirm(`${st.name}을(를) 오늘 온 학생에서 뺄까요?\n작성한 숙제·한마디·평가가 지워지고 저녁 문자도 가지 않아요.`)) return;
+      $$(".seg.hw button, .seg.ev button", row).forEach((x) => x.classList.remove("on"));
+      const n = $("[data-f=note]", row); if (n) n.value = "";
+      await setAtt(c, row, "", true);
+      setHold(row, "");
+      row.dispatchEvent(new Event("input", { bubbles: true }));
+      if (!(S.showAll && S.showAll.has(c.id))) row.hidden = true;
+      toast(`${st.name}을(를) 오늘 명단에서 뺐어요`);
+    }
+  } finally { b.disabled = false; syncPick(c, el); }
 }
 async function setAtt(c, row, v, quiet) {
   const sid = row.dataset.sid, st = c.students.find((x) => x.id === sid);
