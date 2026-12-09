@@ -91,7 +91,7 @@ const effHold = (r) => (!r || r.hold === "auto" ? null : r.hold || (r.att === "o
 async function hasMsgs(env, kind, date) { return !!(await getConf(env, `composed:${kind}:${date}`)) || !!(await one(env, "SELECT 1 AS x FROM msgs WHERE kind=? AND date=? LIMIT 1", kind, date)); }
 const HW = { done: "완료", part: "미흡", none: "미제출" };
 // 그날 라이팅을 완성하고 갔는지
-const WR = { done: "완성", none: "미완성" };
+const WR = { done: "완료", none: "미완료" };
 const MOODS = ["g", "o", "r"]; // 강사용 컨디션 신호등: g 초록(안정) · o 주황(요즘 힘들어함) · r 빨강(퇴원 위험 높음). 학부모에게는 보이지 않아요.
 /* ---------- 선생님 한마디 다듬기 (AI) ----------
    ANTHROPIC_API_KEY 비밀값이 있으면 Claude로, 없으면 Cloudflare Workers AI(무료 한도)로 다듬어요. */
@@ -1197,6 +1197,50 @@ async function api(req, env, path) {
     // keep an unsent preview in step with the record
     for (const k of ["daily", "missing", "warn"]) if (await hasMsgs(env, k, b.date)) await compose(env, k, b.date, { only: valid });
     return json({ ok: true });
+  }
+
+  /* ----- 엑셀로 하루 수업 기록 불러오기 -----
+     한 줄 = 그날 온 학생 한 명 (출석으로 저장). 빈 칸은 이미 있는 값을 그대로 두고, 숙제 검사 "없음"은 비워요.
+     rows: [{ date, sid, today?, hw?, writing?: done|none, hwprev?: done|part|none|nohw, note? }] */
+  if (path === "/api/import/day" && M === "POST") {
+    const b = await body(), rows = Array.isArray(b.rows) ? b.rows.slice(0, 1000) : [];
+    if (!rows.length) bad("불러올 줄이 없어요.");
+    const sids = [...new Set(rows.map((r) => String(r.sid || "")))];
+    const sts = new Map();
+    for (let i = 0; i < sids.length; i += 90) for (const st of await all(env, `SELECT * FROM students WHERE id IN (${sids.slice(i, i + 90).map(() => "?").join(",")})`, ...sids.slice(i, i + 90))) sts.set(st.id, st);
+    const cls = new Map((await all(env, "SELECT * FROM classes")).map((c) => [c.id, c]));
+    const okCls = new Map();
+    const can = async (cid) => { if (!okCls.has(cid)) okCls.set(cid, await canClass(env, me, cid)); return okCls.get(cid); };
+    const skipped = [], dates = new Set(), stmts = [], now = Date.now();
+    const has = (r, k) => r[k] !== undefined && r[k] !== null;
+    // 이미 있는 기록을 날짜별로 한 번에 읽어 둬요 (줄마다 묻지 않게)
+    const oldRec = new Map(), oldLog = new Map();
+    for (const d of [...new Set(rows.map((r) => String(r.date || "")))].filter(isDate)) {
+      for (const x of await all(env, "SELECT sid, hwprev, note, writing FROM records WHERE date=?", d)) oldRec.set(x.sid + "|" + d, x);
+      for (const x of await all(env, "SELECT unit, today, hw FROM lessonlog WHERE date=? AND unit LIKE 's:%'", d)) oldLog.set(x.unit + "|" + d, x);
+    }
+    for (const r of rows) {
+      const st = sts.get(String(r.sid || "")), date = String(r.date || "");
+      if (!st || !isDate(date)) { skipped.push(st ? st.name + " (날짜)" : "?"); continue; }
+      const c = st.cls ? cls.get(st.cls) : null;
+      if (!c || !(await can(c.id))) { skipped.push(st.name + " (반 없음·권한 없음)"); continue; }
+      if (c.kind === "group" && (has(r, "today") || has(r, "hw"))) { skipped.push(st.name + " (그룹수업 반)"); continue; }
+      const old = oldRec.get(st.id + "|" + date) || {};
+      const hwprev = has(r, "hwprev") ? (HW[r.hwprev] ? r.hwprev : null) : old.hwprev || null;
+      const writing = has(r, "writing") ? (WR[r.writing] ? r.writing : null) : old.writing || null;
+      const note = has(r, "note") ? clip(r.note, 300) : old.note || null;
+      stmts.push(env.DB.prepare("INSERT INTO records (sid, date, cls, att, hwprev, note, writing, by, at) VALUES (?,?,?,'in',?,?,?,?,?) ON CONFLICT(sid, date) DO UPDATE SET cls=excluded.cls, att='in', hwprev=excluded.hwprev, note=excluded.note, writing=excluded.writing, by=excluded.by, at=excluded.at")
+        .bind(st.id, date, c.id, hwprev, note, writing, me.name, now));
+      if (has(r, "today") || has(r, "hw")) {
+        const unit = "s:" + st.id, lg = oldLog.get(unit + "|" + date) || {};
+        stmts.push(env.DB.prepare("INSERT INTO lessonlog (unit, date, adv, today, hw, by, at) VALUES (?,?,1,?,?,?,?) ON CONFLICT(unit, date) DO UPDATE SET today=excluded.today, hw=excluded.hw, by=excluded.by, at=excluded.at")
+          .bind(unit, date, has(r, "today") ? clip(r.today, 300) : lg.today || null, has(r, "hw") ? clip(r.hw, 500) : lg.hw || null, me.name, now));
+      }
+      dates.add(date);
+    }
+    for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
+    for (const d of dates) for (const k of ["daily", "missing", "warn"]) if (await hasMsgs(env, k, d)) await compose(env, k, d, {});
+    return json({ ok: true, saved: rows.length - skipped.length, skipped, dates: [...dates].sort() });
   }
 
   /* ----- 현황판: 당일 숙제 비율·미제출 이름, 컨디션 신호등 비율·이름, 수행률 낮은 학생 ----- */
