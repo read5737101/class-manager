@@ -161,22 +161,25 @@ async function polishNote(env, text, name) {
    점수·레벨·숫자 평가는 넣지 않아요. 생성한 초안은 저장되고, 고친 문장 그대로 PDF가 돼요. */
 const GB_AREAS = [["리딩", "Reading"], ["문법", "Grammar"], ["어휘", "Vocabulary"], ["라이팅", "Writing"], ["디스커션", "Discussion"], ["듣기", "Listening"], ["파닉스", "Phonics"]];
 const GB_RENAME = { "쓰기": "라이팅", "말하기": "디스커션", "스피킹": "디스커션", "Speaking": "Discussion" };
-const GB_SYS = `너는 영어학원 원장님을 도와, 한 텀(학습 기간)을 마친 학생의 부모님께 드리는 '텀 종료 학습 레포트'를 쓰는 도우미야. 학생은 다음 텀에도 계속 다니는 경우가 많아.
+const GB_SYS = `너는 영어학원 원장님을 도와, 한 텀(학습 기간)을 마친 초등학생의 부모님께 드리는 '텀 종료 학습 레포트'를 쓰는 도우미야. 학생은 다음 텀에도 계속 다니는 경우가 많아.
+가장 중요한 규칙: 모든 글(overview, areas의 text, achievement, steps, closing)은 반드시 한국어(한글)로만 써. 영어 문장은 절대 쓰지 마. 교재명·단원명 같은 고유 이름만 원래 표기 그대로 두고, areas의 en 칸만 영어 이름이야.
+말투: 초등학생 자녀를 둔 부모님께 담임 선생님이 이야기하듯 따뜻하고 다정한 존댓말. '~했어요', '~하고 있어요'처럼 부드러운 해요체를 중심으로 쓰고, 어려운 한자어·교육 전문용어는 피하고 쉬운 말로 써. 아이의 노력과 작은 성장을 구체적으로 알아봐 주는 느낌으로.
 규칙:
 - 아래 수업 기록에 실제로 있는 교재명·단원·활동·숙제·라이팅만 근거로 쓰고, 기록에 없는 사실·교재·활동·칭찬·숫자는 절대 지어내지 마.
 - 점수, 레벨, 등수, 백분율은 쓰지 마. 출석·숙제·라이팅 완성은 '꾸준히', '대부분', '성실하게'처럼 말로만 표현해.
-- 부모님이 간직할 문서이므로 정중한 합니다체로, 따뜻하지만 과장 없이 써.
+- 부모님이 간직할 문서이므로 정중하지만 딱딱하지 않게, 따뜻하지만 과장 없이 써.
 - overview: 이번 텀 동안 무엇을 중심으로 배웠는지 2~3문장 (교재명 포함).
 - areas: 기록에 근거가 있는 영역만 2~4개 골라. title은 ${GB_AREAS.map((a) => a[0]).join(", ")} 중 하나(쓰기는 '라이팅', 말하기는 '디스커션'으로 써), en은 그 영어 이름. text는 그 영역에서 배운 교재·단원·활동 흐름을 2~4문장으로.
   라이팅 기록이 있으면 '라이팅'은 꼭 넣고, 이번 텀에 라이팅을 얼마나 꾸준히 완성했는지(완료·미완료 기록 근거)와 다음 텀에 키워 갈 점을 말로 담아.
 - achievement: 이번 텀의 학습 습관과 성장(출석·숙제·라이팅·참여 태도·한마디 기록 근거) 2~4문장.
-- steps: 다음 텀에 이어 갈 학습 방향 정확히 3개. 배운 교재·활동과 연결된 구체적인 방법으로, 각 1~2문장.
+- steps: 다음 텀에 이어 갈 학습 방향 딱 1개만 (배열에 문장 하나). 배운 교재·활동과 연결해, 집에서 함께 도와주실 수 있는 쉬운 방법까지 2~3문장으로.
 - closing: 원장 인사말 5~7문장. 원장님이 직접 손편지를 쓰듯 다정하고 진심이 느껴지게 써. 학생 이름은 성을 빼고 부르고(예: '은하가', '준이와'), 아래 흐름을 자연스럽게 녹여:
   1) 이번 텀을 돌아보며 아이가 수업에서 보여 준 구체적인 모습 하나(기록에 있는 교재·활동·선생님 한마디에서 고르기)를 떠올리듯 말하기
   2) 그 모습에서 느낀 대견함과 고마움 같은 감정을 솔직하게 표현하기
   3) 아이를 믿고 맡겨 주신 부모님께 감사 전하기
   4) 다음 텀에서 함께 이어 갈 배움을 따뜻하게 응원하기 (작별·이별 인사는 하지 마)
-  '~하겠습니다', '~바랍니다'만 반복하지 말고 문장 끝을 다양하게 하고, 상투적인 표현은 피해. 정중하지만 딱딱하지 않은 말투로.`;
+  '~하겠습니다', '~바랍니다'만 반복하지 말고 문장 끝을 다양하게 하고, 상투적인 표현은 피해. 정중하지만 딱딱하지 않은 말투로.
+다시 한 번: 모든 문장은 한국어로.`;
 const GB_SCHEMA = { name: "goodbye", schema: { type: "object", properties: {
   overview: { type: "string" }, areas: { type: "array", items: { type: "object", properties: { title: { type: "string" }, en: { type: "string" }, text: { type: "string" } }, required: ["title", "en", "text"] } },
   achievement: { type: "string" }, steps: { type: "array", items: { type: "string" } }, closing: { type: "string" } }, required: ["overview", "areas", "achievement", "steps", "closing"] } };
@@ -217,9 +220,17 @@ async function gbGenerate(env, s, F, from, to) {
   const hw = F.stats.hwRate == null ? "기록 없음" : F.stats.hwRate >= 0.8 ? "대부분 성실히 해 옴" : F.stats.hwRate >= 0.5 ? "절반 이상 해 옴" : "자주 놓침";
   const wr = F.stats.writingRate == null ? "기록 없음" : F.stats.writingRate >= 0.8 ? "대부분 끝까지 완성함" : F.stats.writingRate >= 0.5 ? "절반 이상 완성함" : "완성하지 못한 날이 많음";
   const user = `학원: ${s.academy}\n학생: ${F.st.name}\n반: ${F.c ? F.c.name : "-"}\n기간(이번 텀): ${from} ~ ${to}\n수업 ${F.stats.lessons}회, 결석 ${F.stats.out}회, 지각 ${F.stats.late}회, 숙제: ${hw}, 라이팅: ${wr}\n\n[수업 기록]\n${F.lines.join("\n").slice(0, 9000)}`;
-  const raw = await aiRun(env, GB_SYS, user, { maxTokens: 2600, schema: GB_SCHEMA });
-  const d = gbClean(aiJSON(raw));
+  // 한글 비율이 낮으면(영어로 썼으면) 한 번 더 한국어로 다시 써 달라고 해요
+  const korean = (d) => { const t = [d.overview, d.achievement, d.closing, ...d.steps, ...d.areas.map((a) => a.text)].join(" "); const h = (t.match(/[가-힣]/g) || []).length, l = (t.match(/[A-Za-z]/g) || []).length; return h > 0 && h >= l; };
+  let d = null;
+  for (let i = 0; i < 2; i++) {
+    const raw = await aiRun(env, GB_SYS, i ? user + "\n\n※ 앞에서 영어로 써서 다시 부탁드려요. 모든 문장을 반드시 한국어(한글)로, 초등학생 부모님께 드리는 따뜻한 해요체로 써 주세요." : user + "\n\n※ 모든 문장은 한국어로 써 주세요.", { maxTokens: 2600, schema: GB_SCHEMA });
+    d = gbClean(aiJSON(raw));
+    if (korean(d)) break;
+  }
   if (!d.overview && !d.areas.length) throw new Error("AI가 내용을 만들지 못했어요. 다시 생성해 주세요.");
+  if (!korean(d)) throw new Error("AI가 한국어로 쓰지 못했어요. 다시 생성해 주세요.");
+  d.steps = d.steps.slice(0, 1);
   return d;
 }
 /* ---------- 월간 리포트 PDF용 AI 보완 ----------

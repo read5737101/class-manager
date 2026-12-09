@@ -281,7 +281,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.53 라이팅 완료 = 등원 중";
+const APP_VER = "v11.54 텀 레포트 한국어·방향 1개";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -1260,7 +1260,7 @@ function gbDoc(g) {
     ${d.overview ? sec("학습 개요", "Overview", d.overview) : ""}
     ${(d.areas || []).map((a) => { const R = { "쓰기": ["라이팅", "Writing"], "말하기": ["디스커션", "Discussion"] }[a.title]; return sec(R ? R[0] : a.title, R ? R[1] : a.en || "", a.text); }).join("")}
     ${d.achievement ? sec("학습 성과", "Achievements", d.achievement) : ""}
-    ${(d.steps || []).length ? `<div style="margin-top:30px">${d.steps.map((x, i) => `${i ? "" : `<div class="gb-blk">${head("앞으로의 학습 방향", "Next Steps")}`}<div class="${i ? "gb-blk" : ""}" style="display:flex;gap:14px;margin-top:14px"><div style="flex:none;width:52px;height:24px;border-radius:12px;background:${GBC.cream2};color:${GBC.green};font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">${i + 1}단계</div><div style="flex:1;font-size:14.5px;line-height:1.85">${esc(x)}</div></div>${i ? "" : "</div>"}`).join("")}</div>` : ""}
+    ${(d.steps || []).length ? `<div style="margin-top:30px">${d.steps.map((x, i) => `${i ? "" : `<div class="gb-blk">${head("다음 텀 학습 방향", "Next Term")}`}<div class="${i ? "gb-blk" : ""}" style="display:flex;gap:14px;margin-top:14px">${d.steps.length > 1 ? `<div style="flex:none;width:52px;height:24px;border-radius:12px;background:${GBC.cream2};color:${GBC.green};font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">${i + 1}단계</div>` : ""}<div style="flex:1;font-size:14.5px;line-height:1.85">${esc(x)}</div></div>${i ? "" : "</div>"}`).join("")}</div>` : ""}
     ${d.closing ? `<div class="gb-blk" style="margin-top:34px;border:1px solid ${GBC.line};border-radius:12px;background:${GBC.cream};padding:26px 30px">
       <div style="display:flex;align-items:baseline;gap:10px"><span style="font-family:ui-monospace,Menlo,monospace;color:${GBC.gold};font-size:13px">${num()}</span><span style="font-family:${serif};font-size:19px;font-weight:700;color:${GBC.green}">원장 인사말</span><span style="margin-left:auto;font-style:italic;color:${GBC.mute};font-size:12px">From the Director</span></div>
       <div style="margin-top:14px;font-family:${serif};font-size:15px;line-height:2.05;color:${GBC.ink};white-space:pre-line">${esc(d.closing)}</div>
@@ -1321,14 +1321,14 @@ function gbEditor() {
         <div id="gbareas">${(d.areas || []).map((a, i) => `<div data-ai="${i}">${lab(`<input data-at="${i}" value="${esc(a.title)}" style="border:0;font-weight:700;color:${GBC.green};width:110px;background:none" aria-label="영역 이름">`, `<input data-ae="${i}" value="${esc(a.en || "")}" style="border:0;font-style:italic;color:var(--mute);width:120px;background:none" aria-label="영어 이름"><span class="sp"></span><button type="button" class="btn sm" data-adel="${i}">이 영역 빼기</button>`)}${ta("area" + i, a.text, 4)}</div>`).join("")}</div>
         <button type="button" class="btn sm" id="gbaadd" style="margin-top:8px">+ 영역 추가</button>
         ${lab("학습 성과")}${ta("achievement", d.achievement, 4)}
-        ${lab("앞으로의 학습 방향")}${[0, 1, 2].map((i) => `<div style="font-size:13px;color:var(--mute);margin:6px 0 4px">${i + 1}단계</div>${ta("step" + i, (d.steps || [])[i], 2)}`).join("")}
+        ${lab("다음 텀 학습 방향")}${Array.from({ length: Math.max(1, (d.steps || []).length) }, (_, i) => `${(d.steps || []).length > 1 ? `<div style="font-size:13px;color:var(--mute);margin:6px 0 4px">${i + 1}단계</div>` : ""}${ta("step" + i, (d.steps || [])[i], 3)}`).join("")}
         ${lab("원장 인사말")}${ta("closing", d.closing, 5)}
       </div>
       <div style="flex:1 1 420px;min-width:0"><div style="font-size:13px;color:var(--mute);margin:4px 0 6px">인쇄 미리보기</div><div id="gbprev" style="border-radius:12px;overflow:hidden;box-shadow:0 2px 14px rgba(0,0,0,.08)"></div></div>
     </div>`;
   const read = () => {
     d.overview = $('[data-gk="overview"]').value; d.achievement = $('[data-gk="achievement"]').value; d.closing = $('[data-gk="closing"]').value;
-    d.steps = [0, 1, 2].map((i) => $(`[data-gk="step${i}"]`).value.trim()).filter(Boolean);
+    d.steps = $$('[data-gk^="step"]').map((x) => x.value.trim()).filter(Boolean);
     d.areas = (d.areas || []).map((a, i) => ({ title: $(`[data-at="${i}"]`).value.trim(), en: $(`[data-ae="${i}"]`).value.trim(), text: $(`[data-gk="area${i}"]`).value })).filter((a) => a.title || a.text.trim());
     m.grade = $('[data-gm="grade"]').value.trim(); m.teacher = $('[data-gm="teacher"]').value.trim();
   };
