@@ -47,6 +47,10 @@ const DEFAULTS = {
   warnOn: true,
   warnCount: 5,
   warnPart: false,
+  // 라이팅 누적 알림: 최근 wwWindow번 수업 중 라이팅 미완료가 wwCount번이면 학부모께 따로 보내요
+  wwOn: true,
+  wwCount: 5,
+  wwWindow: 12,
   missingPart: false,
   notifyIn: false,
   notifyLate: false,
@@ -72,6 +76,7 @@ const DEFAULTS = {
     daily: "{학원}입니다.\n{인사}\n\n[{학생명} 오늘 수업 · {날짜}]\n출석: {출석}\n{출석 멘트}\n오늘 배운 내용: {오늘 할 일}\n지난 숙제: {지난 숙제 결과}\n{숙제 멘트}\n라이팅: {라이팅}\n오늘 숙제: {숙제}\n다음 수업: {다음 수업}\n선생님 한마디: {선생님 한마디}\n{사진 링크}\n\n{마무리}",
     missing: "{학원}입니다.\n{학생명} 어머님, 숙제 안내드려요. ({날짜})\n\n지난 숙제: {지난 숙제 내용}\n확인 결과: {지난 숙제 결과}\n\n다음 수업 전까지 꼭 해 올 수 있도록 집에서 한 번 챙겨 주세요.\n오늘 숙제: {숙제}",
     warn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 숙제를 {누적 횟수}번 해 오지 못했어요.\n({누적 날짜})\n\n집에서 숙제 습관을 한 번 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 편하게 연락 주세요.",
+    wwarn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 {기준 수업}번 수업 중 라이팅을 {누적 횟수}번 완성하지 못하고 갔어요.\n({누적 날짜})\n\n집에서도 라이팅을 끝까지 마무리하는 습관을 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 언제든 편하게 연락 주세요.",
     weekly: "{학원}입니다.\n{인사}\n\n[{학생명} 주간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n이번 주 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
     monthly: "{학원}입니다.\n{인사}\n\n[{학생명} 월간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n이번 달 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
   },
@@ -611,7 +616,7 @@ async function mediaFile(env, req, id, sig) {
 
 /* ---------- kakao 알림톡 ---------- */
 // The approved template's #{변수} are filled from the same values the 문자 version uses.
-const ATA_KINDS = ["daily", "missing", "warn", "weekly", "monthly", "att_in", "att_late", "att_out"];
+const ATA_KINDS = ["daily", "missing", "warn", "wwarn", "weekly", "monthly", "att_in", "att_late", "att_out"];
 const ALIAS = {
   "이름": "학생명", "학생": "학생명", "학생이름": "학생명", "원생명": "학생명", "자녀명": "학생명", "학원명": "학원", "학원이름": "학원",
   "수업내용": "오늘할일", "오늘수업": "오늘할일", "배운내용": "오늘할일", "진도내용": "오늘할일", "오늘배운내용": "오늘할일",
@@ -778,6 +783,26 @@ async function warnFor(env, s, st, date) {
     "누적 횟수": String(miss.length), "누적 날짜": miss.map((m) => `${+m.date.slice(5, 7)}/${+m.date.slice(8)}`).join(", "),
   });
 }
+// 라이팅 미완료: 지난 라이팅 알림 이후, 최근 N번 수업(출석한 날) 중 미완료가 기준 횟수 이상이면 알림. 미완료인 날에만 만들어요.
+async function writingMiss(env, s, sid, date) {
+  const last = await one(env, "SELECT date FROM msgs WHERE kind='wwarn' AND sid=? AND status='sent' AND date<? ORDER BY date DESC LIMIT 1", sid, date);
+  const win = Math.max(1, Number(s.wwWindow) || 12);
+  const rs = await all(env, "SELECT date, writing FROM records WHERE sid=? AND date<=? AND date>? AND att IN ('in','late') ORDER BY date DESC LIMIT ?", sid, date, last ? last.date : "0000-00-00", win);
+  return rs.filter((r) => r.writing === "none").reverse();
+}
+async function wwarnFor(env, s, st, date) {
+  const r = await one(env, "SELECT writing FROM records WHERE sid=? AND date=?", st.id, date);
+  if (!r || r.writing !== "none") return null;
+  const miss = await writingMiss(env, s, st.id, date);
+  if (miss.length < Math.max(1, Number(s.wwCount) || 5)) return null;
+  const c = st.cls ? await one(env, "SELECT name FROM classes WHERE id=?", st.cls) : null;
+  const base = { "학원": s.academy, "학생명": st.name };
+  return out(s, "wwarn", {
+    ...base, "반": c ? c.name : "", "날짜": dLabel(date), "인사": fill(pick(s.phr.greet, st.id + date + "greet"), base),
+    "마무리": fill(pick(s.phr.close, st.id + date + "close"), base), "기준 수업": String(Math.max(1, Number(s.wwWindow) || 12)),
+    "누적 횟수": String(miss.length), "누적 날짜": miss.map((m) => `${+m.date.slice(5, 7)}/${+m.date.slice(8)}`).join(", "),
+  });
+}
 async function periodFor(env, s, st, from, to, kind) {
   const rs = await all(env, "SELECT * FROM records WHERE sid=? AND date>=? AND date<=? ORDER BY date", st.id, from, to);
   if (!rs.length) return null;
@@ -816,7 +841,7 @@ async function periodFor(env, s, st, from, to, kind) {
     "주간 다음 계획": [...logs].reverse().map((l) => l.next).find(Boolean) || "",
   });
 }
-const SUBJECT = { daily: "오늘 수업 안내", missing: "숙제 안내", warn: "숙제 누적 안내", weekly: "주간 리포트", monthly: "월간 리포트" };
+const SUBJECT = { daily: "오늘 수업 안내", missing: "숙제 안내", warn: "숙제 누적 안내", wwarn: "라이팅 안내", weekly: "주간 리포트", monthly: "월간 리포트" };
 // 기본 기간: 주간은 그 주 월요일~(기준일 또는 전날). 월요일처럼 그 주가 비면 지난주 월~일.
 // 월간은 그달 1일~기준일. 1~7일처럼 달 초면 지난달 전체.
 function rangeFor(kind, date, s) {
@@ -870,7 +895,7 @@ async function compose(env, kind, date, opt = {}) {
     if (m && (m.status === "sent" || m.status === "deleted" || (m.edited && !opt.force))) continue;
     if (m && opt.onlyNew) continue;
     const style = (m && m.style) || opt.style || s.style || "basic", sx = { ...s, _style: style };
-    const res = kind === "warn" ? await warnFor(env, sx, st, date) : kind === "daily" || kind === "missing" ? await dailyFor(env, sx, st, date, kind) : await periodFor(env, sx, st, from, to, kind);
+    const res = kind === "warn" ? await warnFor(env, sx, st, date) : kind === "wwarn" ? await wwarnFor(env, sx, st, date) : kind === "daily" || kind === "missing" ? await dailyFor(env, sx, st, date, kind) : await periodFor(env, sx, st, from, to, kind);
     const text = res && res.text, vars = res && res.vars ? JSON.stringify(res.vars) : null, ata = res ? res.ata : null;
     if (!text) { if (m && m.status !== "sent" && !m.edited) stmts.push(env.DB.prepare("DELETE FROM msgs WHERE id=?").bind(m.id)); continue; }
     const hold = holds.get(st.id) || null;
@@ -910,6 +935,7 @@ async function tick(env) {
   const kinds = ["daily"];
   if (s.missingAuto) kinds.push("missing");
   if (s.warnOn) kinds.push("warn");
+  if (s.wwOn) kinds.push("wwarn");
   if (s.weekly && dow(d) === Number(s.weeklyDay)) kinds.push("weekly");
   if (s.monthly && isLastDay(d)) kinds.push("monthly");
   for (const k of kinds) {
@@ -1195,7 +1221,7 @@ async function api(req, env, path) {
     }
     if (stmts.length) await env.DB.batch(stmts);
     // keep an unsent preview in step with the record
-    for (const k of ["daily", "missing", "warn"]) if (await hasMsgs(env, k, b.date)) await compose(env, k, b.date, { only: valid });
+    for (const k of ["daily", "missing", "warn", "wwarn"]) if (await hasMsgs(env, k, b.date)) await compose(env, k, b.date, { only: valid });
     return json({ ok: true });
   }
 
@@ -1239,7 +1265,7 @@ async function api(req, env, path) {
       dates.add(date);
     }
     for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
-    for (const d of dates) for (const k of ["daily", "missing", "warn"]) if (await hasMsgs(env, k, d)) await compose(env, k, d, {});
+    for (const d of dates) for (const k of ["daily", "missing", "warn", "wwarn"]) if (await hasMsgs(env, k, d)) await compose(env, k, d, {});
     return json({ ok: true, saved: rows.length - skipped.length, skipped, dates: [...dates].sort() });
   }
 
@@ -1530,7 +1556,7 @@ async function api(req, env, path) {
       const notes = await syncAta(env, s); // if the lookup fails, still send with the saved text and report why
       const a = s.pfId && (b.ataStyle === "cushion" ? s.ata2 : s.ata) && (b.ataStyle === "cushion" ? s.ata2 : s.ata)[b.ataKind];
       if (!a || !a.id || !a.body) return json({ ok: false, msg: "이 메시지의 알림톡 템플릿 ID와 내용을 먼저 저장해 주세요." });
-      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
+      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": "완료", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
       const r = ataBuild(a.body, sample, a.btn);
       const sent = await sendOne(env, b.phone, r.text, s.academy, { pfId: s.pfId, templateId: a.id, variables: r.vars });
       return json({ ...sent, vars: r.vars, notes, msg: sent.ok ? undefined : sent.msg + (notes.length ? " / 템플릿 가져오기: " + notes.join(" / ") : "") });
@@ -1786,7 +1812,7 @@ async function api(req, env, path) {
       courses: Array.isArray(b.courses) ? [...new Set(b.courses.map((x) => clip(x, 30)).filter(Boolean))].slice(0, 12) : s.courses,
       academy: clip(b.academy, 30) || s.academy, composeTime: time(b.composeTime, s.composeTime), sendTime: time(b.sendTime, s.sendTime),
       notifyIn: !!b.notifyIn, notifyLate: !!b.notifyLate, notifyOut: !!b.notifyOut, atpl: { ...s.atpl },
-      autoSend: !!b.autoSend, warnOn: !!b.warnOn, warnPart: !!b.warnPart, warnCount: Math.min(30, Math.max(2, Math.round(Number(b.warnCount) || 5))), missingAuto: !!b.missingAuto, missingPart: !!b.missingPart, weekly: !!b.weekly, monthlyAuto: b.monthlyAuto === undefined ? !!s.monthlyAuto : !!b.monthlyAuto, weeklyAuto: b.weeklyAuto === undefined ? !!s.weeklyAuto : !!b.weeklyAuto, weeklySkipDay: b.weeklySkipDay === undefined ? s.weeklySkipDay !== false : !!b.weeklySkipDay, monthly: !!b.monthly, evalMsg: b.evalMsg === undefined ? s.evalMsg !== false : !!b.evalMsg, retryFailed: b.retryFailed === undefined ? s.retryFailed !== false : !!b.retryFailed, weeklyDay: Math.min(6, Math.max(0, Number(b.weeklyDay) || 5)), tpl: { ...s.tpl },
+      autoSend: !!b.autoSend, warnOn: !!b.warnOn, warnPart: !!b.warnPart, warnCount: Math.min(30, Math.max(2, Math.round(Number(b.warnCount) || 5))), wwOn: b.wwOn === undefined ? s.wwOn !== false : !!b.wwOn, wwCount: Math.min(30, Math.max(1, Math.round(Number(b.wwCount ?? s.wwCount) || 5))), wwWindow: Math.min(60, Math.max(2, Math.round(Number(b.wwWindow ?? s.wwWindow) || 12))), missingAuto: !!b.missingAuto, missingPart: !!b.missingPart, weekly: !!b.weekly, monthlyAuto: b.monthlyAuto === undefined ? !!s.monthlyAuto : !!b.monthlyAuto, weeklyAuto: b.weeklyAuto === undefined ? !!s.weeklyAuto : !!b.weeklyAuto, weeklySkipDay: b.weeklySkipDay === undefined ? s.weeklySkipDay !== false : !!b.weeklySkipDay, monthly: !!b.monthly, evalMsg: b.evalMsg === undefined ? s.evalMsg !== false : !!b.evalMsg, retryFailed: b.retryFailed === undefined ? s.retryFailed !== false : !!b.retryFailed, weeklyDay: Math.min(6, Math.max(0, Number(b.weeklyDay) || 5)), tpl: { ...s.tpl },
     };
     if (n.sendTime <= n.composeTime) bad("발송 시간은 미리보기 시간보다 늦어야 해요.");
     // fields a form didn't send keep their saved value
