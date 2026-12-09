@@ -1620,6 +1620,8 @@ async function api(req, env, path) {
     return json({
       teachers: await all(env, "SELECT id, name, room, sort, (pw IS NOT NULL) AS haspw FROM teachers ORDER BY sort, name"),
       classes: await all(env, "SELECT * FROM classes ORDER BY sort, name"),
+      // 퇴원한 학생 이름 (같은 이름의 재원생이 없을 때만) → 엑셀 불러오기에서 새 학생으로 다시 만들지 않게
+      left: (await all(env, "SELECT DISTINCT name FROM students WHERE active=0 AND name NOT IN (SELECT name FROM students WHERE active=1)")).map((x) => x.name),
       students: me.role === "director"
         ? await all(env, "SELECT * FROM students WHERE active=1 ORDER BY name")
         : (await all(env, "SELECT st.* FROM students st JOIN classes c ON c.id=st.cls WHERE st.active=1 AND (c.teacher=? OR c.teacher IS NULL OR c.teacher='') ORDER BY st.name", me.id)).map((s) => ({ ...s, phone: s.phone ? s.phone.replace(/^(\d{3})(\d+)(\d{4})$/, "$1-****-$3") : "" })),
@@ -1743,12 +1745,18 @@ async function api(req, env, path) {
     if (!cls) bad("등록할 반을 골라 주세요.");
     const list = (Array.isArray(b.students) ? b.students : []).slice(0, 300);
     const have = new Map((await all(env, "SELECT id, name FROM students WHERE active=1")).map((x) => [x.name.replace(/\s+/g, ""), x.id]));
+    const gone = new Map((await all(env, "SELECT id, name FROM students WHERE active=0 ORDER BY rowid DESC")).map((x) => [x.name.replace(/\s+/g, ""), x.id]));
     const out = [], stmts = [];
     for (const x of list) {
       const name = clip(x.name, 30); if (!name) continue;
       const k = name.replace(/\s+/g, "");
       if (have.has(k)) { out.push({ name, id: have.get(k), made: false }); continue; }
-      const ph = digits(x.phone), phone = /^01\d{8,9}$/.test(ph) ? ph : null, id = rand(6);
+      const ph = digits(x.phone), phone = /^01\d{8,9}$/.test(ph) ? ph : null;
+      if (gone.has(k)) { // 다시 다니는 학생: 예전 기록을 이어서 써요
+        const id = gone.get(k); stmts.push(env.DB.prepare("UPDATE students SET active=1, cls=?, phone=COALESCE(?, phone) WHERE id=?").bind(cls.id, phone, id));
+        have.set(k, id); out.push({ name, id, made: true, back: true, phone: !!phone }); continue;
+      }
+      const id = rand(6);
       stmts.push(env.DB.prepare("INSERT INTO students (id, name, cls, phone, start) VALUES (?,?,?,?,1)").bind(id, name, cls.id, phone));
       have.set(k, id); out.push({ name, id, made: true, phone: !!phone, phoneBad: !!ph && !phone });
     }
@@ -1762,7 +1770,12 @@ async function api(req, env, path) {
     const rot = (Array.isArray(b.rot) ? b.rot : []).map(String).filter(Boolean).slice(0, 8);
     const vals = [name, b.cls || null, phone, rot[0] || b.cur || null, Math.max(1, Number(b.start) || 1), rot.length > 1 ? rot.join(",") : null, parseDays(b.days)];
     if (b.id) await run(env, "UPDATE students SET name=?, cls=?, phone=?, cur=?, start=?, rot=?, days=? WHERE id=?", ...vals, b.id);
-    else await run(env, "INSERT INTO students (name, cls, phone, cur, start, rot, days, id) VALUES (?,?,?,?,?,?,?,?)", ...vals, rand(6));
+    else {
+      // 퇴원했던 같은 이름 학생이 있으면 새로 만들지 않고 다시 다니는 것으로 (예전 기록 이어짐)
+      const back = (await one(env, "SELECT id FROM students WHERE active=1 AND name=?", name)) ? null : await one(env, "SELECT id FROM students WHERE active=0 AND name=? ORDER BY rowid DESC LIMIT 1", name);
+      if (back) await run(env, "UPDATE students SET name=?, cls=?, phone=?, cur=?, start=?, rot=?, days=?, active=1 WHERE id=?", ...vals, back.id);
+      else await run(env, "INSERT INTO students (name, cls, phone, cur, start, rot, days, id) VALUES (?,?,?,?,?,?,?,?)", ...vals, rand(6));
+    }
     return json({ ok: true });
   }
   if (path === "/api/student/delete" && M === "POST") {
@@ -1781,7 +1794,7 @@ async function api(req, env, path) {
       const id = rand(6); await run(env, "INSERT INTO classes (id, name, kind, days, sort) VALUES (?,?,?,?,?)", id, clip(String(x.cls).trim(), 30), "private", ds, Date.now() % 100000);
       byName.set(k, id); madeCls++;
     }
-    const existing = await all(env, "SELECT id, name, cls, phone FROM students WHERE active=1");
+    const existing = await all(env, "SELECT id, name, cls, phone, active FROM students ORDER BY active DESC");
     // 반 칸을 비운 새 학생은 '클래스1'(없으면 반이 하나뿐일 때 그 반)에 넣어요
     const defCls = byName.get("클래스1") || (byName.size === 1 ? [...byName.values()][0] : null);
     const stmts = []; let added = 0, updated = 0;
@@ -1789,9 +1802,9 @@ async function api(req, env, path) {
       const name = clip(x.name, 30); if (!name) continue;
       const phone = /^01\d{8,9}$/.test(digits(x.phone)) ? digits(x.phone) : "";
       const cls = x.cls ? byName.get(String(x.cls).replace(/\s+/g, "")) || null : null, days = null; // 요일은 쓰지 않아요 (매일)
-      const same = existing.filter((e) => e.name === name);
+      const act = existing.filter((e) => e.name === name && e.active), same = act.length ? act : existing.filter((e) => e.name === name).slice(0, 1); // 재원생 우선, 없으면 퇴원했던 학생을 다시
       const hit = same.find((e) => phone && e.phone === phone) || (same.length === 1 ? same[0] : null);
-      if (hit) { stmts.push(env.DB.prepare("UPDATE students SET phone=COALESCE(NULLIF(?,''), phone), cls=COALESCE(?, cls), days=COALESCE(?, days) WHERE id=?").bind(phone, cls, days, hit.id)); updated++; }
+      if (hit) { stmts.push(env.DB.prepare("UPDATE students SET phone=COALESCE(NULLIF(?,''), phone), cls=COALESCE(?, cls, ?), days=COALESCE(?, days), active=1 WHERE id=?").bind(phone, cls, defCls, days, hit.id)); updated++; }
       else { stmts.push(env.DB.prepare("INSERT INTO students (id, name, cls, phone, days) VALUES (?,?,?,?,?)").bind(rand(6), name, cls || defCls, phone, days)); added++; }
     }
     for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));

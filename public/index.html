@@ -280,7 +280,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.49 모든 학생 매일";
+const APP_VER = "v11.50 퇴원 처리";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -410,16 +410,18 @@ async function importDay() {
     const f = e.target.files[0]; if (!f) return;
     const out = $("#xi_r"); out.textContent = "읽는 중…"; $("#xi_go").disabled = true; ready = []; fresh = [];
     let rows, students;
-    try { rows = await fileRows(f); const su = await api("/api/setup"); students = su.students; classes = su.classes || []; } catch (x) { out.innerHTML = `<span style="color:var(--bad)">파일을 읽지 못했어요: ${esc(x.message)}</span>`; return; }
+    let left = new Set();
+    try { rows = await fileRows(f); const su = await api("/api/setup"); students = su.students; classes = su.classes || []; left = new Set((su.left || []).map(nmFull)); } catch (x) { out.innerHTML = `<span style="color:var(--bad)">파일을 읽지 못했어요: ${esc(x.message)}</span>`; return; }
     const hi = rows.findIndex((r) => r.some((c) => /이름|성명/.test(nmFull(c))));
     if (hi < 0) { out.innerHTML = `<span style="color:var(--bad)">"학생이름" 제목 칸을 찾지 못했어요. 첫 줄에 제목이 있는지 확인해 주세요.</span>`; return; }
     const col = {}; rows[hi].forEach((c, i) => { const t = nmFull(c); if (!t) return; const k = XL_COLS.find(([key, re]) => col[key] == null && re.test(t)); if (k) col[k[0]] = i; });
     const byFull = new Map(), byKey = new Map();
     for (const s of students) for (const [m, k] of [[byFull, nmFull(s.name)], [byKey, nmKey(s.name)]]) m.set(k, [...(m.get(k) || []), s]);
-    const miss = [], dups = [], badV = [], dateBad = [], seen = new Set();
+    const miss = [], dups = [], badV = [], dateBad = [], seen = new Set(), gone = [];
     for (const r of rows.slice(hi + 1)) {
       const name = String(r[col.name] ?? "").trim(); if (!name) continue;
       if (/^예시/.test(name)) continue; // 양식의 예시 줄
+      if (!(byFull.get(nmFull(name)) || byKey.get(nmKey(name))) && left.has(nmFull(name))) { gone.push(name); continue; } // 퇴원한 학생
       const m0 = byFull.get(nmFull(name)) || byKey.get(nmKey(name));
       if (m0 && m0.length > 1) { dups.push(name); continue; }
       // 앱에 없는 이름: 새 학생 후보로 모아 두고, 등록하면 이 줄도 함께 저장해요
@@ -462,6 +464,7 @@ async function importDay() {
         <div style="margin:6px 0"><label style="font-size:13px">등록할 반 <select id="xi_cls">${classes.map((c) => `<option value="${c.id}" ${c.id === defCls ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label></div>
         <div style="display:grid;gap:4px">${fresh.map((y, i) => `<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-fresh="${i}" checked> <b>${esc(y.name)}</b> ${/^01\d{8,9}$/.test(y.phone) ? `<span style="color:var(--mute)">${esc(y.phone.replace(/^(\d{3})(\d+)(\d{4})$/, "$1-$2-$3"))}</span>` : `<span style="color:var(--bad);font-size:12px">학부모 번호 ${y.phone ? "형식이 이상해요" : "없음"} — 등록 뒤 관리 → 학생에서 넣어야 메시지가 가요</span>`}</label>`).join("")}</div></div>` : ""}
       ${dups.length ? `<div style="color:var(--warn);margin-top:6px">건너뜀: ${dups.map(esc).join(", ")}</div>` : ""}
+      ${gone.length ? `<div style="color:var(--mute);margin-top:6px">퇴원한 학생이라 건너뜀: ${[...new Set(gone)].map(esc).join(", ")} <small>(다시 다니면 관리 → 학생에서 같은 이름으로 등록해 주세요)</small></div>` : ""}
       ${dateBad.length ? `<div style="color:var(--bad);margin-top:6px">날짜를 못 읽음 (건너뜀): ${dateBad.slice(0, 20).map(esc).join(", ")}</div>` : ""}
       ${badV.length ? `<div style="color:var(--warn);margin-top:6px">알 수 없는 값이라 비워 둔 칸: ${badV.slice(0, 20).map(esc).join(", ")}</div>` : ""}
       ${ready.length ? `<div style="max-height:220px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px"><table style="font-size:12px;width:100%"><thead><tr><th>학생</th><th>진도</th><th>라이팅</th><th>숙제</th><th>숙제 검사</th><th>한마디</th><th>참여·집중</th><th>컨디션</th><th>시험</th>${hasSk ? "<th>영역</th>" : ""}</tr></thead><tbody>
@@ -1773,7 +1776,7 @@ function editStudent(s) {
   const fillS = () => fillRot("s_rot", $("#s_co").value || null);
   $("#s_co").onchange = fillS; fillS();
   $("#msave").onclick = () => act(() => api("/api/student", { id: s && s.id, name: $("#s_n").value, phone: $("#s_p").value, cls: $("#s_c").value, rot: readRot("s_rot"), start: +$("#s_st").value, days: $$("#s_days input:checked").map((x) => +x.value) }));
-  if (s) $("#mdel").onclick = () => confirm(`${s.name} 학생을 명단에서 뺄까요? 지난 기록은 남아요.`) && act(() => api("/api/student/delete", { id: s.id }));
+  if (s) { $("#mdel").textContent = "퇴원 처리"; $("#mdel").onclick = () => confirm(`${s.name} 학생을 퇴원 처리할까요?\n\n· 오늘 수업, 학부모 메시지, 엑셀 불러오기에서 빠져요.\n· 지난 기록은 남아서 굿바이 레포트는 퇴원 뒤에도 만들 수 있어요.\n· 다시 다니면 같은 이름으로 등록하면 예전 기록이 이어져요.`) && act(() => api("/api/student/delete", { id: s.id })); }
 }
 
 /* ----- table parsing: paste / Excel / PDF ----- */
