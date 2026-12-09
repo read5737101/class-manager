@@ -94,6 +94,12 @@ input:focus,textarea:focus,select:focus{border-color:var(--ink)!important}
 .pickl button.out{border-color:var(--bad);color:var(--bad);text-decoration:line-through}
 .pickl button:disabled{opacity:.5}
 .pickempty{color:var(--mute);font-size:14px;padding:14px 4px}
+.pickq{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.pickq input{flex:1;min-width:160px;border:1.5px solid var(--line);border-radius:10px;padding:9px 12px;font-size:16px;background:#fff}
+.picksug{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.picksug:empty{display:none}
+.picksug button{border:1.5px dashed var(--go);background:#fff;color:var(--go);border-radius:999px;padding:8px 14px;font-size:15px;font-weight:700;cursor:pointer}
+.picksug .none{color:var(--mute);font-size:13px;padding:6px 2px}
+.pickcnt{font-size:13px;color:var(--ink2)}
 .savebar{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));margin-top:12px;display:flex;gap:8px;justify-content:flex-end}
 .savebar .btn{box-shadow:0 4px 14px rgba(28,36,51,.15)}
 .empty{color:var(--mute);text-align:center;padding:40px 12px}
@@ -272,7 +278,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.33 오늘 온 학생 고르기";
+const APP_VER = "v11.34 이름 검색·등원 명단으로 고르기";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "굿바이 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -549,9 +555,11 @@ function classCard(c) {
     <div class="bd">
       ${c.kind === "group" ? lessonBox(c.unit, "c") + (c.unit && c.unit.prevHw ? `<div class="prevhw">지난 숙제: ${esc(c.unit.prevHw)}</div>` : "") : ""}
       ${c.students.length ? `<div class="pick"><div class="pickhd"><b>오늘 온 학생</b><small>이름을 누르면 출석으로 저장되고 아래에 작성 칸이 열려요. 다시 누르면 빠져요.</small><label><input type="checkbox" data-showall ${S.showAll && S.showAll.has(c.id) ? "checked" : ""}> 모두 펼치기</label></div>
+        <div class="pickq"><input type="search" data-pq placeholder="이름 두세 글자로 찾기 (Enter로 고르기)" autocomplete="off" aria-label="학생 이름 찾기"><button type="button" class="btn sm" data-pbulk>📋 등원 명단으로 한 번에</button><span class="pickcnt" data-pcnt></span></div>
+        <div class="picksug" data-psug></div>
         <div class="pickl">${c.students.map((s) => `<button type="button" data-pk="${s.id}">${esc(s.name)}</button>`).join("")}</div></div>
         <p class="pickempty" data-pickempty hidden>오늘 온 학생 이름을 눌러 주세요. 고른 학생만 작성하고 학부모님께 보내요.</p>
-        <div class="quick"><button type="button" class="btn sm" data-all-att>모두 출석</button><button type="button" class="btn sm" data-all-hw>모두 숙제 완료</button></div>` + c.students.map((s) => stuRow(c, s)).join("") : `<p class="empty" style="padding:16px">이 반에 학생이 없어요.</p>`}
+        <div class="quick">${c.students.length > PICK_ALL ? "" : `<button type="button" class="btn sm" data-all-att>모두 출석</button>`}<button type="button" class="btn sm" data-all-hw>모두 숙제 완료</button></div>` + c.students.map((s) => stuRow(c, s)).join("") : `<p class="empty" style="padding:16px">이 반에 학생이 없어요.</p>`}
       <div class="savebar"><button type="button" class="btn go" data-save>저장하기</button></div>
     </div></div>`;
 }
@@ -579,10 +587,17 @@ function bindClass(c) {
   $(".hd", el).onclick = () => el.classList.toggle("open");
   syncPick(c, el, true);
   const sa = $("[data-showall]", el);
+  const pq = $("[data-pq]", el);
+  if (pq) {
+    pq.addEventListener("input", (e) => { e.stopPropagation(); pickSuggest(c, el); });
+    pq.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); const f = $("[data-pks]", el); if (f) f.click(); } };
+  }
+  if (sa) sa.addEventListener("change", (e) => e.stopPropagation());
   if (sa) sa.onchange = () => { S.showAll = S.showAll || new Set(); sa.checked ? S.showAll.add(c.id) : S.showAll.delete(c.id); syncPick(c, el, true); };
   el.addEventListener("click", async (e) => {
-    const pk = e.target.closest("[data-pk]");
-    if (pk) { await pickToggle(c, el, pk); return; }
+    const pk = e.target.closest("[data-pk],[data-pks]");
+    if (pk) { await pickToggle(c, el, pk); if (pk.dataset.pks) { const q = $("[data-pq]", el); q.value = ""; pickSuggest(c, el); q.focus(); } return; }
+    if (e.target.closest("[data-pbulk]")) { pickBulk(c, el); return; }
     const b = e.target.closest(".seg button");
     if (b) {
       const seg = b.parentElement;
@@ -690,14 +705,67 @@ function syncPick(c, el, rows) {
   const all_ = S.showAll && S.showAll.has(c.id);
   for (const s of c.students) {
     const b = $(`[data-pk="${s.id}"]`, el), a = (s.rec && s.rec.att) || "";
-    if (b) b.className = a;
+    if (b) { b.className = a; b.hidden = c.students.length > PICK_ALL && !a; }
     const row = $(`.stu[data-sid="${s.id}"]`, el);
     if (row && (rows || cameIn(s))) row.hidden = !(all_ || cameIn(s) || (!rows && !row.hidden));
   }
   const empty = $("[data-pickempty]", el); if (empty) empty.hidden = all_ || c.students.some(cameIn);
+  const cnt = $("[data-pcnt]", el); if (cnt) cnt.textContent = `오늘 ${c.students.filter(cameIn).length}명 / 전체 ${c.students.length}명`;
+}
+const PICK_ALL = 30; // 학생이 이보다 많은 반은 고른 학생 이름만 보여 주고, 나머지는 검색·명단으로 골라요
+const nmFull = (t) => String(t || "").replace(/[\s.·]/g, "").toLowerCase();
+const nmKey = (t) => nmFull(String(t || "").replace(/\(.*?\)|\[.*?\]/g, ""));
+const NOT_NAME = new Set(["이름", "성명", "학생", "학생명", "번호", "시간", "날짜", "일자", "등원", "하원", "출석", "결석", "지각", "반", "반명", "비고", "상태", "학년", "구분", "합계", "보호자", "연락처"]);
+function pickSuggest(c, el) {
+  const q = nmKey($("[data-pq]", el).value), box = $("[data-psug]", el);
+  if (!q) { box.innerHTML = ""; return; }
+  const hit = c.students.filter((s) => !cameIn(s) && nmKey(s.name).includes(q)).slice(0, 10);
+  const dup = (s) => c.students.filter((x) => nmKey(x.name) === nmKey(s.name)).length > 1;
+  box.innerHTML = hit.length ? hit.map((s) => `<button type="button" data-pks="${s.id}">+ ${esc(s.name)}${dup(s) ? ` <small>(${s.hasPhone ? "번호 있음" : "번호 없음"})</small>` : ""}</button>`).join("") : `<span class="none">${c.students.some((s) => nmKey(s.name).includes(q)) ? "이미 고른 학생이에요" : "찾는 학생이 없어요"}</span>`;
+}
+// 다른 등원 시스템에서 내려받은 명단(엑셀·CSV)이나 복사한 이름들로 오늘 온 학생을 한 번에 골라요
+function pickBulk(c, el) {
+  modal(`<h3 style="margin:0 0 6px">등원 명단으로 한 번에 고르기</h3>
+    <p class="sub" style="margin:0 0 10px">등원 시스템에서 내려받은 엑셀·CSV 파일을 올리거나, 이름을 복사해서 붙여 넣으세요. 파일 안에서 우리 학생 이름과 똑같은 칸만 찾아 출석으로 골라요.</p>
+    <div class="bar"><input type="file" id="pb_f" accept=".xlsx,.xls,.csv,.txt"></div>
+    <textarea id="pb_t" class="paste" placeholder="김하늘&#10;이바다&#10;박구름  (줄바꿈·쉼표·탭으로 구분)"></textarea>
+    <div id="pb_r" style="font-size:14px;margin-top:8px"></div>
+    <div class="bar" style="margin-top:10px"><button class="btn" id="pb_x">닫기</button><span class="sp"></span><button class="btn dark" id="pb_go" disabled>고르기</button></div>`);
+  let found = [];
+  // 같은 이름 학생은 관리에서 "이바다(초3)"처럼 괄호로 구분해 두면, 명단에 그대로 적힌 경우 정확히 찾아요
+  const byKey = new Map(), byFull = new Map();
+  for (const s of c.students) { for (const [m, k] of [[byKey, nmKey(s.name)], [byFull, nmFull(s.name)]]) m.set(k, [...(m.get(k) || []), s]); }
+  const check = (cells) => {
+    const seen = new Set(), dups = new Set(), miss = new Set(); found = [];
+    for (const cell of cells) for (const part of String(cell || "").split(/[\n,\t;/]+/)) {
+      const f = nmFull(part), k = nmKey(part); if (!k || seen.has(f)) continue; seen.add(f);
+      const m = byFull.get(f) || byKey.get(k);
+      if (!m) { if (/^[가-힣]{2,5}$/.test(k) && !NOT_NAME.has(k)) miss.add(part.trim()); continue; }
+      if (m.length > 1) { dups.add(m[0].name); continue; }
+      found.push(m[0]);
+    }
+    const already = found.filter(cameIn), todo = found.filter((s) => !cameIn(s));
+    found = todo;
+    $("#pb_r").innerHTML = `<b style="color:var(--go)">새로 고를 학생 ${todo.length}명</b>${already.length ? ` · 이미 고른 ${already.length}명` : ""}
+      ${todo.length ? `<div style="color:var(--ink2);margin-top:4px">${todo.slice(0, 60).map((s) => esc(s.name)).join(", ")}${todo.length > 60 ? " …" : ""}</div>` : ""}
+      ${dups.size ? `<div style="color:var(--warn);margin-top:6px">이름이 같은 학생이 여럿이라 건너뛰었어요 (검색으로 직접 골라 주세요): ${[...dups].map(esc).join(", ")}</div>` : ""}
+      ${miss.size ? `<div style="color:var(--bad);margin-top:6px">명단에 없는 이름 ${miss.size}개: ${[...miss].slice(0, 30).map(esc).join(", ")}${miss.size > 30 ? " …" : ""}</div>` : ""}`;
+    $("#pb_go").disabled = !todo.length; $("#pb_go").textContent = todo.length ? `${todo.length}명 출석으로 고르기` : "고르기";
+  };
+  $("#pb_x").onclick = closeModal;
+  $("#pb_t").oninput = () => check([$("#pb_t").value]);
+  $("#pb_f").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { check((await fileRows(f)).flat()); } catch (x) { toast("파일을 읽지 못했어요: " + x.message); } };
+  $("#pb_go").onclick = async () => {
+    if (S.settings.notifyIn && S.date === S.today && !confirm(`등원 알림이 켜져 있어서 ${found.length}명 학부모님께 등원 문자가 가요. 계속할까요?`)) return;
+    const list = found.slice(), btn = $("#pb_go"); btn.disabled = true; let done = 0;
+    const work = async () => { while (list.length) { const s = list.shift(), row = $(`.stu[data-sid="${s.id}"]`, el); if (row) await setAtt(c, row, "in", true); done++; btn.textContent = `저장 중… ${done}/${found.length}`; } };
+    await Promise.all([work(), work(), work(), work()]);
+    closeModal(); syncPick(c, el, true);
+    toast(`${found.filter(cameIn).length}명을 출석으로 골랐어요` + (found.some((s) => !cameIn(s)) ? ` (실패 ${found.filter((s) => !cameIn(s)).length}명, 다시 해 주세요)` : ""));
+  };
 }
 async function pickToggle(c, el, b) {
-  const sid = b.dataset.pk, st = c.students.find((x) => x.id === sid), row = $(`.stu[data-sid="${sid}"]`, el);
+  const sid = b.dataset.pk || b.dataset.pks, st = c.students.find((x) => x.id === sid), row = $(`.stu[data-sid="${sid}"]`, el);
   if (!st || !row) return;
   b.disabled = true;
   try {
