@@ -427,10 +427,11 @@ function nextText(progs, rot, cur, seq) {
   }
   return lessonText(nextLesson(here, seq));
 }
-async function unitView(env, unit, base, start, date, rotRaw) {
+// pre: 오늘 수업 화면처럼 학생이 많을 때 미리 한 번에 읽어 둔 { log, prev } (없으면 여기서 읽어요)
+async function unitView(env, unit, base, start, date, rotRaw, pre) {
   const rot = rotList(rotRaw).length ? rotList(rotRaw) : base ? [base] : [];
-  const log = await one(env, "SELECT * FROM lessonlog WHERE unit=? AND date=?", unit, date);
-  const prev = await one(env, "SELECT date, hw, cur, ncur, nseq FROM lessonlog WHERE unit=? AND date<? ORDER BY date DESC LIMIT 1", unit, date);
+  const log = pre ? pre.log || null : await one(env, "SELECT * FROM lessonlog WHERE unit=? AND date=?", unit, date);
+  const prev = pre ? pre.prev || null : await one(env, "SELECT date, hw, cur, ncur, nseq FROM lessonlog WHERE unit=? AND date<? ORDER BY date DESC LIMIT 1", unit, date);
   // today's program: what was saved; else what the last class picked as "다음 수업"; else the next in the rotation
   let cur = log ? log.cur || base : null, picked = null;
   if (!cur && prev && prev.ncur) { cur = prev.ncur; picked = prev.nseq; }
@@ -1135,13 +1136,20 @@ async function api(req, env, path) {
     const cls = (await myClasses(env, me)).filter((c) => all_ || onDay(c.days) || own.some((x) => x.cls === c.id && onDay(x.days)));
     const out = [];
     for (const c of cls) {
-      const sts = (await all(env, "SELECT id, name, phone, cur, start, days FROM students WHERE cls=? AND active=1 ORDER BY name", c.id)).filter((st) => all_ || (st.days ? onDay(st.days) : onDay(c.days)));
+      const sts = (await all(env, "SELECT id, name, phone, cur, start, days, rot FROM students WHERE cls=? AND active=1 ORDER BY name", c.id)).filter((st) => all_ || (st.days ? onDay(st.days) : onDay(c.days)));
       if (!sts.length && !all_) continue;
       const recs = new Map((await all(env, `SELECT * FROM records WHERE date=? AND sid IN (SELECT id FROM students WHERE cls=?)`, date, c.id)).map((r) => [r.sid, r]));
       const group = c.kind === "group";
       const unit = group ? await unitView(env, "c:" + c.id, c.cur, c.start, date, c.rot) : null;
-      const students = [];
-      for (const st of sts) students.push({ id: st.id, name: st.name, hasPhone: !!st.phone, rec: recs.get(st.id) || null, cur: st.cur || c.cur || null, unit: group ? null : await unitView(env, "s:" + st.id, st.cur || c.cur, st.start, date, st.rot || (st.cur ? null : c.rot)) });
+      // 개별수업 반: 학생마다 따로 묻지 않고 오늘 기록·지난 기록을 반 전체에 대해 한 번에 읽어요 (학생 200명이면 400번 → 2번)
+      let logs = null, prevs = null;
+      if (!group) {
+        const sub = "SELECT 's:' || id FROM students WHERE cls=? AND active=1";
+        logs = new Map((await all(env, `SELECT * FROM lessonlog WHERE date=? AND unit IN (${sub})`, date, c.id)).map((l) => [l.unit, l]));
+        prevs = new Map((await all(env, `SELECT l.unit, l.date, l.hw, l.cur, l.ncur, l.nseq FROM lessonlog l JOIN (SELECT unit, MAX(date) AS d FROM lessonlog WHERE date<? AND unit IN (${sub}) GROUP BY unit) m ON m.unit=l.unit AND m.d=l.date`, date, c.id)).map((l) => [l.unit, l]));
+      }
+      const students = await Promise.all(sts.map(async (st) => ({ id: st.id, name: st.name, hasPhone: !!st.phone, rec: recs.get(st.id) || null, cur: st.cur || c.cur || null,
+        unit: group ? null : await unitView(env, "s:" + st.id, st.cur || c.cur, st.start, date, st.rot || (st.cur ? null : c.rot), { log: logs.get("s:" + st.id), prev: prevs.get("s:" + st.id) }) })));
       out.push({ id: c.id, name: c.name, kind: c.kind, time: c.time, course: c.course || null, cur: c.cur || null, unit, students, saved: students.some((s) => s.rec) });
     }
     const am = await all(env, "SELECT sid, kind, status, err FROM msgs WHERE date=? AND kind LIKE 'att_%'", date);
