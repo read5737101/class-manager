@@ -278,8 +278,7 @@ function evalText(r) {
   if (a.length) out.push(a.join(" · "));
   const ts = cleanTests(jparse(r.tests, []));
   if (ts.length) out.push(ts.map(fmtScore).join(" · "));
-  const sk = cleanSkills(jparse(r.skills, null));
-  if (sk) out.push("영역 평가 " + SKILLS.filter(([k]) => sk[k]).map(([k, l]) => `${l} ${sk[k]}`).join(" · ") + " (5점 만점)");
+  // 영역 평가(읽기·쓰기·말하기)는 학부모 메시지에 넣지 않아요 (원장님 요청) — 앱 안 기록·월간 레포트 그래프에만 써요
   return out.join("\n");
 }
 // 기간 요약 (주간·월간): 참여도·집중도 평균, 테스트 평균 점수(100점 환산)
