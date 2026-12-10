@@ -281,7 +281,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.69 주간 읽은 책 목록";
+const APP_VER = "v11.70 주간 전달사항 칸";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>

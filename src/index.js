@@ -676,7 +676,7 @@ function ataValue(name, map) {
   if ((v == null || v === "") && t === "선생님한마디") v = m["기본한마디"];
   // 주간·월간 알림톡 칸 이름이 달라도(예: 학습 기간, 수업 내용 및 진도, 이해도 및 학습 성취, 숙제 수행 현황, 다음 주 학습 계획) 뜻으로 찾아 채워요
   if ((v == null || v === "") && "주간기간" in m) {
-    for (const [re, k] of [[/기간/, "주간기간"], [/이해|성취|평가|코멘트|한마디/, "주간이해도"], [/숙제|과제/, "숙제완료율"], [/계획|다음/, "주간다음계획"], [/진도|수업|학습내용/, "진도"]]) if (re.test(n) && k in m && m[k] !== "") { v = m[k]; break; }
+    for (const [re, k] of [[/기간/, "주간기간"], [/이해|성취|평가|코멘트|한마디|전달|특이|메모|소견/, "주간이해도"], [/숙제|과제/, "숙제완료율"], [/계획|다음/, "주간다음계획"], [/진도|수업|학습내용/, "진도"]]) if (re.test(n) && k in m && m[k] !== "") { v = m[k]; break; }
   }
   return v == null || v === "" ? "-" : String(v).slice(0, 400);
 }
@@ -887,7 +887,7 @@ async function periodFor(env, s, st, from, to, kind) {
     "주간 기간": `${+from.slice(5, 7)}/${+from.slice(8)}~${+to.slice(5, 7)}/${+to.slice(8)}`,
     "대상 월": `${+to.slice(0, 4)}년 ${+to.slice(5, 7)}월`,
     "보완 사항": miss ? `숙제 미제출 ${miss}회가 있었어요. 가정에서도 숙제 제출을 함께 챙겨 주세요.` : "특별히 보완할 부분 없이 잘 따라오고 있어요.",
-    "주간 이해도": (evOn ? [cmt, evSum].filter(Boolean).join("\n") : cmt) || (rate == null ? "" : rate >= 0.8 ? P("weekGood") : rate >= 0.5 ? P("weekMid") : P("weekLow")),
+    "주간 이해도": (evOn ? [cmt, evSum].filter(Boolean).join("\n") : cmt) || (rate == null || rate >= 0.8 ? P("weekGood") : rate >= 0.5 ? P("weekMid") : P("weekLow")),
     "주간 다음 계획": [...logs].reverse().map((l) => l.next).find(Boolean) || "",
   });
 }
