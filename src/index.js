@@ -1421,7 +1421,7 @@ async function api(req, env, path) {
       const okd = new Set(jparse(await getConf(env, `lostok:${kind}:${date}`), [])); // '확인'을 누른 학생은 다시 안 보여요
       for (const r of await all(env, "SELECT r.sid, r.att, st.name, st.active, st.cls FROM records r JOIN students st ON st.id=r.sid WHERE r.date=? ORDER BY st.name", date)) {
         const h = has.get(r.sid);
-        if (h && h !== "deleted") continue;
+        if (h) continue; // 메시지가 있거나, 일부러 지운 메시지면 알리지 않아요
         if (r.cls && !ids.has(r.cls)) continue;
         if (okd.has(r.sid)) continue;
         lost.push({ sid: r.sid, name: r.name, why: !r.active ? "퇴원 처리된 학생이라 만들지 않아요" : !r.cls ? "반이 없는 학생이에요 (관리 → 학생에서 반을 정해 주세요)" : h === "deleted" ? "이 메시지를 지운 적이 있어서 다시 만들지 않아요" : "메시지 내용이 비어서 만들지 못했어요 (메시지 문구를 확인해 주세요)", deleted: h === "deleted" });
