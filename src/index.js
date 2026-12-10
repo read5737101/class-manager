@@ -324,6 +324,11 @@ async function init(env) {
       for (const sql of ["ALTER TABLE records ADD COLUMN part INTEGER", "ALTER TABLE records ADD COLUMN focus INTEGER", "ALTER TABLE records ADD COLUMN tests TEXT", "ALTER TABLE records ADD COLUMN skills TEXT", "ALTER TABLE records ADD COLUMN mood TEXT", "ALTER TABLE records ADD COLUMN writing TEXT", "ALTER TABLE curricula ADD COLUMN course TEXT", "ALTER TABLE classes ADD COLUMN course TEXT", "ALTER TABLE curricula ADD COLUMN loop INTEGER NOT NULL DEFAULT 1", "ALTER TABLE lessonlog ADD COLUMN cur TEXT", "ALTER TABLE classes ADD COLUMN rot TEXT", "ALTER TABLE students ADD COLUMN rot TEXT", "ALTER TABLE lessonlog ADD COLUMN ncur TEXT", "ALTER TABLE lessonlog ADD COLUMN nseq INTEGER", "ALTER TABLE msgs ADD COLUMN vars TEXT", "ALTER TABLE msgs ADD COLUMN ata TEXT", "ALTER TABLE msgs ADD COLUMN style TEXT", "ALTER TABLE students ADD COLUMN days TEXT", "ALTER TABLE msgs ADD COLUMN kakao INTEGER NOT NULL DEFAULT 1", "ALTER TABLE msgs ADD COLUMN sends INTEGER NOT NULL DEFAULT 0", "ALTER TABLE records ADD COLUMN hold TEXT", "ALTER TABLE msgs ADD COLUMN hold TEXT", "ALTER TABLE media ADD COLUMN store TEXT", "ALTER TABLE students ADD COLUMN hb TEXT", "ALTER TABLE students ADD COLUMN hbcode TEXT"]) await env.DB.prepare(sql).run().catch(() => {});
       // one-time: attendance alerts (등원·지각·결석) off — the daily report already carries 출석
       // one-time: 개별수업 학원이라 등원 요일이 정해져 있지 않아요 → 모든 반 월~일, 학생별 요일은 지워요 (매일 오늘 수업에 보여요)
+      // one-time: 이 학원은 개별수업만 해요 → 예전에 그룹수업으로 만들어진 반을 모두 개별수업으로
+      if (!(await getConf(env, "mig_private"))) {
+        await run(env, "UPDATE classes SET kind='private' WHERE kind='group'");
+        await setConf(env, "mig_private", "1");
+      }
       if (!(await getConf(env, "mig_alldays"))) {
         await env.DB.batch([env.DB.prepare("UPDATE classes SET days='0,1,2,3,4,5,6'"), env.DB.prepare("UPDATE students SET days=NULL")]);
         await setConf(env, "mig_alldays", "1");
@@ -1295,7 +1300,7 @@ async function api(req, env, path) {
     const cls = new Map((await all(env, "SELECT * FROM classes")).map((c) => [c.id, c]));
     const okCls = new Map();
     const can = async (cid) => { if (!okCls.has(cid)) okCls.set(cid, await canClass(env, me, cid)); return okCls.get(cid); };
-    const skipped = [], dates = new Set(), stmts = [], now = Date.now();
+    const skipped = [], notes = [], dates = new Set(), stmts = [], now = Date.now();
     const has = (r, k) => r[k] !== undefined && r[k] !== null;
     // 이미 있는 기록을 날짜별로 한 번에 읽어 둬요 (줄마다 묻지 않게)
     const oldRec = new Map(), oldLog = new Map();
@@ -1308,7 +1313,8 @@ async function api(req, env, path) {
       if (!st || !isDate(date)) { skipped.push(st ? st.name + " (날짜)" : "?"); continue; }
       const c = st.cls ? cls.get(st.cls) : null;
       if (!c || !(await can(c.id))) { skipped.push(st.name + " (반 없음·권한 없음)"); continue; }
-      if (c.kind === "group" && (has(r, "today") || has(r, "hw") || has(r, "next"))) { skipped.push(st.name + " (그룹수업 반)"); continue; }
+      // 그룹수업 반이면 학생별 진도·숙제만 빼고 나머지(출석·라이팅·숙제 검사·한마디·평가)는 저장해요
+      if (c.kind === "group" && (has(r, "today") || has(r, "hw") || has(r, "next"))) { notes.push(st.name + " (그룹수업 반이라 진도·숙제는 빠짐)"); delete r.today; delete r.hw; delete r.next; }
       const old = oldRec.get(st.id + "|" + date) || {};
       const hwprev = has(r, "hwprev") ? (HW[r.hwprev] ? r.hwprev : null) : old.hwprev || null;
       const writing = has(r, "writing") ? (WR[r.writing] ? r.writing : null) : old.writing || null;
@@ -1331,7 +1337,7 @@ async function api(req, env, path) {
     }
     for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
     for (const d of dates) for (const k of ["daily", "missing", "warn", "wwarn"]) if (await hasMsgs(env, k, d)) await compose(env, k, d, {});
-    return json({ ok: true, saved: rows.length - skipped.length, skipped, dates: [...dates].sort() });
+    return json({ ok: true, saved: rows.length - skipped.length, skipped, notes, dates: [...dates].sort() });
   }
 
   /* ----- 현황판: 당일 숙제 비율·미제출 이름, 컨디션 신호등 비율·이름, 수행률 낮은 학생 ----- */

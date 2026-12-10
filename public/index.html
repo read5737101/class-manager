@@ -281,7 +281,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.58 라이팅 빈칸 = 완료";
+const APP_VER = "v11.59 모든 반 개별수업";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -478,7 +478,7 @@ async function importDay() {
   $("#xi_go").onclick = async () => {
     const btn = $("#xi_go"); btn.disabled = true; btn.textContent = "저장 중…";
     try {
-      let saved = 0, skipped = [], dates = new Set(), made = 0, newNoPhone = [];
+      let saved = 0, skipped = [], notes = [], dates = new Set(), made = 0, newNoPhone = [];
       const pickFresh = fresh.filter((y, i) => { const c = $(`[data-fresh="${i}"]`); return c && c.checked; });
       let rowsAll = ready;
       if (pickFresh.length) {
@@ -490,22 +490,22 @@ async function importDay() {
       const ready_ = rowsAll;
       for (let i = 0; i < ready_.length; i += 100) {
         const r = await api("/api/import/day", { rows: ready_.slice(i, i + 100).map(({ name, ...x }) => x) });
-        saved += r.saved; skipped = skipped.concat(r.skipped); r.dates.forEach((d) => dates.add(d));
+        saved += r.saved; skipped = skipped.concat(r.skipped); notes = notes.concat(r.notes || []); r.dates.forEach((d) => dates.add(d));
       }
       closeModal();
       // 저장 결과: 저장 안 된 학생, 학부모 번호가 없어 메시지가 안 가는 학생을 선생님이 바로 알 수 있게 창으로 보여 줘요
       const notSaved = [...fresh.filter((y) => !pickFresh.includes(y)).map((y) => `${y.name} (${S.me.role === "director" ? "새 학생 등록을 체크하지 않음" : "새 학생 — 원장님 등록 필요"})`), ...skipped];
       const noPhone = [...new Set([...ready.map((x) => known.find((s) => s.id === x.sid)).filter((s) => s && !s.phone).map((s) => s.name), ...newNoPhone])];
-      if (notSaved.length || noPhone.length) {
+      if (notSaved.length || noPhone.length || notes.length) {
         modal(`<h3 style="margin:0 0 8px">저장했어요 — 확인이 필요한 학생이 있어요</h3>
           <p style="margin:0 0 10px">${saved}명 저장${made ? ` (새 학생 ${made}명 등록)` : ""}</p>
           ${notSaved.length ? `<div style="padding:10px 12px;border-radius:10px;background:var(--bad-bg);margin-bottom:8px"><b style="color:var(--bad)">저장되지 않은 학생 ${notSaved.length}명</b><div style="font-size:14px;margin-top:4px">${notSaved.map(esc).join("<br>")}</div>
             <div style="font-size:12px;color:var(--ink2);margin-top:6px">원장님이 관리 → 학생에서 등록한 뒤, 같은 엑셀 파일을 다시 올리면 저장돼요.</div></div>` : ""}
+          ${notes.length ? `<div style="padding:10px 12px;border-radius:10px;background:var(--warn-bg);margin-bottom:8px"><b style="color:var(--warn)">일부만 저장된 학생 ${notes.length}명</b><div style="font-size:14px;margin-top:4px">${notes.map(esc).join("<br>")}</div></div>` : ""}
           ${noPhone.length ? `<div style="padding:10px 12px;border-radius:10px;background:var(--warn-bg)"><b style="color:var(--warn)">학부모 번호가 없는 학생 ${noPhone.length}명</b> — 기록은 저장됐지만 학부모님께 메시지가 가지 않아요<div style="font-size:14px;margin-top:4px">${noPhone.map(esc).join(", ")}</div>
             <div style="font-size:12px;color:var(--ink2);margin-top:6px">${S.me.role === "director" ? "관리 → 학생 → 수정에서 학부모 번호를 넣어 주세요." : "원장님께 학부모 번호 등록을 부탁드려요."} 번호를 넣은 뒤 학부모 메시지 탭에서 미리보기를 다시 만들면 돼요.</div></div>` : ""}
           <div class="bar" style="margin-top:12px"><span class="sp"></span><button class="btn dark" onclick="closeModal()">확인</button></div>`);
       } else toast(`${saved}명 저장했어요${made ? ` (새 학생 ${made}명 등록)` : ""}`);
-      if (skipped.some((x) => x.includes("그룹수업"))) alert("그룹수업 반 학생은 학생마다 진도를 따로 적을 수 없어서 건너뛰었어요.\n관리 → 반 → 수정에서 수업 종류를 '개별'로 바꾼 뒤 다시 올려 주세요.");
       const d = [...dates]; if (d.length === 1 && d[0] !== S.date) S.date = d[0];
       Object.keys(localStorage).filter((k) => k.startsWith("cm-draft:")).forEach((k) => d.some((x) => k.startsWith("cm-draft:" + x + ":")) && localStorage.removeItem(k));
       renderDay();
@@ -1527,7 +1527,7 @@ async function renderManage() {
     ${dir ? `<div class="sec"><h3>선생님</h3><p class="sub">선생님마다 비밀번호를 정해 주면, 로그인 화면에서 이름을 고르고 들어와요. 담당 선생님이 <b>미배정</b>인 반은 모든 선생님이 함께 쓰고, 담당을 정한 반은 그 선생님만 봐요. 선생님은 학생 등록·설정·발송 방식은 바꿀 수 없고, 학부모 번호는 가려져 보여요.</p>
       <table><thead><tr><th>이름</th><th>교실</th><th></th></tr></thead><tbody>${D.teachers.map((t) => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(t.room || "")}</td><td style="text-align:right"><button class="btn sm" data-et="${t.id}">수정</button></td></tr>`).join("") || `<tr><td colspan="3" style="color:var(--mute)">아직 선생님이 없어요.</td></tr>`}</tbody></table>
       <button class="btn" style="margin-top:10px" data-et="">+ 선생님 추가</button></div>` : ""}
-    <div class="sec"><h3>${dir ? "반" : "내 반"}</h3><p class="sub">그룹수업은 반 전체가 같은 진도로, 개별수업은 학생마다 따로 진도가 넘어가요.</p>
+    <div class="sec"><h3>${dir ? "반" : "내 반"}</h3><p class="sub">모든 반은 개별수업이에요(학생마다 따로 진도가 넘어가요.</p>
       <table><thead><tr><th>반</th><th>과정</th><th>종류</th><th>시간</th><th>선생님</th><th>진도표</th>${dir ? "<th></th>" : ""}</tr></thead><tbody>${myCls.map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.course || "-")}</td><td>${c.kind === "group" ? "그룹" : "개별"}</td><td>${esc(c.time || "")}</td><td>${esc(tName(c.teacher))}</td><td>${c.rot ? esc(c.rot.split(",").map(curName).join(" → ")) + " → 처음" : esc(curName(c.cur)) + (c.cur ? ` (${c.start}차시부터)` : "")}</td>${dir ? `<td style="text-align:right"><button class="btn sm" data-ec="${c.id}">수정</button></td>` : ""}</tr>`).join("") || `<tr><td colspan="6" style="color:var(--mute)">아직 반이 없어요.</td></tr>`}</tbody></table>
       ${dir ? `<button class="btn" style="margin-top:10px" data-ec="">+ 반 추가</button>` : ""}</div>
     <div class="sec"><h3>학생</h3><p class="sub">${dir ? "엑셀·PDF를 올리거나 엑셀에서 복사해 붙여 넣으면 한 번에 등록돼요. 같은 이름이 있으면 번호와 반만 바꿔요." : "내 반 학생들이에요."}</p>
@@ -1758,7 +1758,7 @@ function fillRot(id, course) {
 const readRot = (id) => $$(`#${id} select`).map((x) => x.value).filter(Boolean);
 function editClass(c) {
   const D = S.setup, days = c ? c.days.split(",") : ["0", "1", "2", "3", "4", "5", "6"];
-  modal(`<h3>${c ? "반 수정" : "반 추가"}</h3><div class="grid">${field("c_n", "반 이름", c && c.name)}${sel("c_k", "수업 종류", [["private", "개별수업 (학생마다 진도)"], ["group", "그룹수업 (반 전체 같은 진도)"]], c ? c.kind : "private")}
+  modal(`<h3>${c ? "반 수정" : "반 추가"}</h3><div class="grid">${field("c_n", "반 이름", c && c.name)}${sel("c_k", "수업 종류", [["private", "개별수업 (학생마다 진도)"]], "private")}
     ${field("c_t", "시간", c && c.time, 'placeholder="예: 16:00"')}${sel("c_te", "담당 선생님", [["", "미배정 (모든 선생님이 함께)"], ...D.teachers.map((t) => [t.id, t.name + (t.room ? " · " + t.room : "")])], c && c.teacher)}
     ${sel("c_co", "과정", [["", "과정 없음"], ...courses().map((x) => [x, x])], c ? c.course : S.course || "")}${field("c_s", "시작 차시 (첫 수업 기준)", c ? c.start : 1, 'type="number" min="1"')}</div>
     <div class="f" style="margin-top:10px;display:none"><label>수업 요일</label><div class="days">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" value="${d}" ${days.includes(String(d)) ? "checked" : ""}><span>${DOW[d]}</span></label>`).join("")}</div>
