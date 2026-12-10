@@ -83,7 +83,7 @@ const DEFAULTS = {
     missing: "{학원}입니다.\n{학생명} 어머님, 숙제 안내드려요. ({날짜})\n\n지난 숙제: {지난 숙제 내용}\n확인 결과: {지난 숙제 결과}\n\n다음 수업 전까지 꼭 해 올 수 있도록 집에서 한 번 챙겨 주세요.\n오늘 숙제: {숙제}",
     warn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 숙제를 {누적 횟수}번 해 오지 못했어요.\n({누적 날짜})\n\n집에서 숙제 습관을 한 번 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 편하게 연락 주세요.",
     wwarn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 {기준 수업}번 수업 중 라이팅을 {누적 횟수}번 완성하지 못하고 갔어요.\n({누적 날짜})\n\n집에서도 라이팅을 끝까지 마무리하는 습관을 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 언제든 편하게 연락 주세요.",
-    weekly: "{학원}입니다.\n{인사}\n\n[{학생명} 주간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n이번 주 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
+    weekly: "{학원}입니다.\n{인사}\n\n[{학생명} 주간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n라이팅: {라이팅 완성}\n이번 주 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
     monthly: "{학원}입니다.\n{인사}\n\n[{학생명} 월간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n이번 달 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
   },
   channel: "ata",
@@ -867,7 +867,11 @@ async function periodFor(env, s, st, from, to, kind) {
   const evSum = [E.part != null ? `수업 참여도 ${lvName(E.part)}` : "", E.focus != null ? `집중도 ${lvName(E.focus)}` : "",
     E.testAvg != null ? `테스트 평균 ${Math.round(E.testAvg)}점` + (PE.testAvg != null ? ` (${lastW} ${Math.round(PE.testAvg)}점)` : "") : ""].filter(Boolean).join(" · ");
   const cmt = rs.map((r) => r.note).filter(Boolean).join(" / "), evOn = s.evalMsg !== false && evSum;
+  // 라이팅 완성 현황: 이 기간 등원한 날 중 완료한 날 (칸을 비운 날 = 완료)
+  const came = rs.filter((r) => r.att === "in" || r.att === "late"), wMiss = came.filter((r) => wrOf(r) === "none");
+  const wTxt = came.length ? `${came.length}회 중 ${came.length - wMiss.length}회 완성` : "";
   return out(s, kind, {
+    "라이팅 완성": wTxt, "라이팅 미완료 날짜": wMiss.map((r) => `${+r.date.slice(5, 7)}/${+r.date.slice(8)}`).join(", "),
     "평가 요약": evSum,
     "인사": P("greet"), "마무리": P("close"),
     "주간 멘트": rate == null ? "" : rate >= 0.8 ? P("weekGood") : rate >= 0.5 ? P("weekMid") : P("weekLow"),
@@ -1658,7 +1662,7 @@ async function api(req, env, path) {
       const notes = await syncAta(env, s); // if the lookup fails, still send with the saved text and report why
       const a = s.pfId && (b.ataStyle === "cushion" ? s.ata2 : s.ata) && (b.ataStyle === "cushion" ? s.ata2 : s.ata)[b.ataKind];
       if (!a || !a.id || !a.body) return json({ ok: false, msg: "이 메시지의 알림톡 템플릿 ID와 내용을 먼저 저장해 주세요." });
-      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": "완료", "학원 연락처": s.academyPhone || "", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
+      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": b.ataKind === "weekly" || b.ataKind === "monthly" ? "4회 중 3회 완성" : "완료", "라이팅 미완료 날짜": "12/3", "학원 연락처": s.academyPhone || "", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
       const r = ataBuild(a.body, sample, a.btn);
       const sent = await sendOne(env, b.phone, r.text, s.academy, { pfId: s.pfId, templateId: a.id, variables: r.vars });
       return json({ ...sent, vars: r.vars, notes, msg: sent.ok ? undefined : sent.msg + (notes.length ? " / 템플릿 가져오기: " + notes.join(" / ") : "") });
