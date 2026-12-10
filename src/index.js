@@ -1414,7 +1414,18 @@ async function api(req, env, path) {
     const rows = (await all(env, "SELECT m.*, st.name, st.phone, st.cls, c.name AS cname FROM msgs m JOIN students st ON st.id=m.sid LEFT JOIN classes c ON c.id=st.cls WHERE m.kind=? AND m.date=? AND m.status!='deleted' ORDER BY c.sort, c.name, st.name", kind, date))
       .filter((r) => ids.has(r.cls)).map((r) => ({ ...r, phone: r.phone ? r.phone.replace(/^(\d{3})(\d+)(\d{4})$/, "$1-****-$3") : "" }));
     const range = await rangeOf(env, kind, date, await settings(env));
-    return json({ date, kind, rows, range, composed: !!(await getConf(env, `composed:${kind}:${date}`)), sentAuto: !!(await getConf(env, `sent:${kind}:${date}`)), settings: await settings(env) });
+    // 그날 기록은 있는데 메시지가 없는 학생과 그 이유 (일간·미제출) — "왜 이 학생 것만 안 나와요?"를 화면에서 바로 알 수 있게
+    let lost = [];
+    if (kind === "daily") {
+      const has = new Map((await all(env, "SELECT sid, status FROM msgs WHERE kind=? AND date=?", kind, date)).map((m) => [m.sid, m.status]));
+      for (const r of await all(env, "SELECT r.sid, r.att, st.name, st.active, st.cls FROM records r JOIN students st ON st.id=r.sid WHERE r.date=? ORDER BY st.name", date)) {
+        const h = has.get(r.sid);
+        if (h && h !== "deleted") continue;
+        if (r.cls && !ids.has(r.cls)) continue;
+        lost.push({ sid: r.sid, name: r.name, why: !r.active ? "퇴원 처리된 학생이라 만들지 않아요" : !r.cls ? "반이 없는 학생이에요 (관리 → 학생에서 반을 정해 주세요)" : h === "deleted" ? "이 메시지를 지운 적이 있어서 다시 만들지 않아요" : "메시지 내용이 비어서 만들지 못했어요 (메시지 문구를 확인해 주세요)", deleted: h === "deleted" });
+      }
+    }
+    return json({ date, kind, rows, range, lost, composed: !!(await getConf(env, `composed:${kind}:${date}`)), sentAuto: !!(await getConf(env, `sent:${kind}:${date}`)), settings: await settings(env) });
   }
   // 선생님 한마디를 학부모님께 보내기 좋게 다듬어요 (화면에서 확인 후 저장)
   if (path === "/api/polish" && M === "POST") {
@@ -1540,6 +1551,15 @@ async function api(req, env, path) {
     const rows = all_.filter((r) => !b.checked || !r.hold);
     if (rows.length) await env.DB.batch(rows.map((r) => env.DB.prepare("UPDATE msgs SET checked=? WHERE id=?").bind(b.checked ? 1 : 0, r.id)));
     return json({ n: rows.length, skipped: b.checked ? all_.length - rows.length : 0 });
+  }
+  // 지운 메시지를 되살려 다시 만들기
+  if (path === "/api/msgs/restore" && M === "POST") {
+    const b = await body();
+    if (!isDate(b.date) || !SUBJECT[b.kind]) bad("요청을 확인해 주세요.");
+    const st = await one(env, "SELECT cls FROM students WHERE id=?", String(b.sid || ""));
+    if (!st || !(await canClass(env, me, st.cls))) bad("다시 만들 수 없는 학생이에요.");
+    await run(env, "DELETE FROM msgs WHERE kind=? AND date=? AND sid=? AND status='deleted'", b.kind, b.date, b.sid);
+    return json({ made: await compose(env, b.kind, b.date, { only: new Set([String(b.sid)]) }) });
   }
   if (path === "/api/msgs/compose" && M === "POST") {
     const b = await body();
