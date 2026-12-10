@@ -83,7 +83,7 @@ const DEFAULTS = {
     missing: "{학원}입니다.\n{학생명} 어머님, 숙제 안내드려요. ({날짜})\n\n지난 숙제: {지난 숙제 내용}\n확인 결과: {지난 숙제 결과}\n\n다음 수업 전까지 꼭 해 올 수 있도록 집에서 한 번 챙겨 주세요.\n오늘 숙제: {숙제}",
     warn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 숙제를 {누적 횟수}번 해 오지 못했어요.\n({누적 날짜})\n\n집에서 숙제 습관을 한 번 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 편하게 연락 주세요.",
     wwarn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 {기준 수업}번 수업 중 라이팅을 {누적 횟수}번 완성하지 못하고 갔어요.\n({누적 날짜})\n\n집에서도 라이팅을 끝까지 마무리하는 습관을 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 언제든 편하게 연락 주세요.",
-    weekly: "{학원}입니다.\n{인사}\n\n[{학생명} 주간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n라이팅: {라이팅 완성}\n이번 주 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
+    weekly: "{학원}입니다.\n{인사}\n\n[{학생명} 주간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n라이팅: {라이팅 완성}\n이번 주 읽은 책:\n{진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
     monthly: "{학원}입니다.\n{인사}\n\n[{학생명} 월간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n이번 달 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
   },
   channel: "ata",
@@ -855,7 +855,12 @@ async function periodFor(env, s, st, from, to, kind) {
   const done = hws.filter((r) => r.hwprev === "done").length;
   const miss = hws.filter((r) => r.hwprev === "none").length;
   const topics = logs.map((l) => l.today).filter(Boolean);
-  const prog = topics.length ? (topics.length > 2 ? `${topics[0]} → ${topics[topics.length - 1]} (${topics.length}회 수업)` : topics.join(", ")) : "";
+  // 진도 = 그 기간에 읽은 책 (이 학원은 오늘진도에 그날 읽은 책을 적어요)
+  // 읽은 순서대로 한 줄에 한 권, 똑같이 적힌 건 한 번만, 같은 책의 다른 챕터("Holes (Ch1-5)", "Holes (Ch6-10)")는 한 줄로 묶어요
+  const bookOf = (t) => t.replace(/\s*[([{].*$/, "").replace(/\s*[-–:]\s*(ch|chapter|unit|p)\.?\s*\d.*$/i, "").trim() || t;
+  const books = [];
+  for (const t of [...new Set(topics.map((x) => x.trim()).filter(Boolean))]) { const b = books.find((x) => x.key === bookOf(t)); if (b) b.items.push(t); else books.push({ key: bookOf(t), items: [t] }); }
+  const MAXB = 15, prog = books.slice(0, MAXB).map((b) => b.items.join(", ")).join("\n") + (books.length > MAXB ? `\n외 ${books.length - MAXB}권` : "");
   const sd = st.id + to, base = { "학원": s.academy, "학생명": st.name };
   const P = (k) => fill(pick(s.phr[k], sd + k), base);
   const rate = hws.length ? done / hws.length : null;
