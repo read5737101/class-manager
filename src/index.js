@@ -835,13 +835,17 @@ async function wwarnFor(env, s, st, date) {
   const r = await one(env, "SELECT writing FROM records WHERE sid=? AND date=?", st.id, date);
   if (!r || r.writing !== "none") return null;
   const miss = await writingMiss(env, s, st.id, date);
-  if (miss.length < Math.max(1, Number(s.wwCount) || 5)) return null;
+  const need = Math.max(1, Number(s.wwCount) || 5);
+  if (miss.length < need) return null;
+  // 알림톡 문구에 "누적 5회"처럼 횟수가 적혀 있어도 맞도록, 가장 최근 미완료 need번과 그 첫 날부터 오늘까지를 집계 기간으로 보여 줘요
+  const shown = miss.slice(-need), md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
   const c = st.cls ? await one(env, "SELECT name FROM classes WHERE id=?", st.cls) : null;
   const base = { "학원": s.academy, "학생명": st.name };
   return out(s, "wwarn", {
     ...base, "반": c ? c.name : "", "날짜": dLabel(date), "인사": fill(pick(s.phr.greet, st.id + date + "greet"), base),
     "마무리": fill(pick(s.phr.close, st.id + date + "close"), base), "기준 수업": String(Math.max(1, Number(s.wwWindow) || 12)),
-    "누적 횟수": String(miss.length), "누적 날짜": miss.map((m) => `${+m.date.slice(5, 7)}/${+m.date.slice(8)}`).join(", "),
+    "누적 횟수": String(shown.length), "누적 날짜": shown.map((m) => md(m.date)).join(", "),
+    "집계 기간": `${md(shown[0].date)}~${md(date)}`, "기간": `${md(shown[0].date)}~${md(date)}`,
   });
 }
 async function periodFor(env, s, st, from, to, kind) {
@@ -1667,7 +1671,7 @@ async function api(req, env, path) {
       const notes = await syncAta(env, s); // if the lookup fails, still send with the saved text and report why
       const a = s.pfId && (b.ataStyle === "cushion" ? s.ata2 : s.ata) && (b.ataStyle === "cushion" ? s.ata2 : s.ata)[b.ataKind];
       if (!a || !a.id || !a.body) return json({ ok: false, msg: "이 메시지의 알림톡 템플릿 ID와 내용을 먼저 저장해 주세요." });
-      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": b.ataKind === "weekly" || b.ataKind === "monthly" ? "4회 중 3회 완성" : "완료", "라이팅 미완료 날짜": "12/3", "학원 연락처": s.academyPhone || "", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
+      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "집계 기간": "11/2~11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": b.ataKind === "weekly" || b.ataKind === "monthly" ? "4회 중 3회 완성" : "완료", "라이팅 미완료 날짜": "12/3", "학원 연락처": s.academyPhone || "", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
       const r = ataBuild(a.body, sample, a.btn);
       const sent = await sendOne(env, b.phone, r.text, s.academy, { pfId: s.pfId, templateId: a.id, variables: r.vars });
       return json({ ...sent, vars: r.vars, notes, msg: sent.ok ? undefined : sent.msg + (notes.length ? " / 템플릿 가져오기: " + notes.join(" / ") : "") });
