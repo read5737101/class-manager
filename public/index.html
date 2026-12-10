@@ -281,7 +281,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.64 메시지 없는 학생 알림 (지운 메시지 포함)";
+const APP_VER = "v11.65 영역 평가 듣기 빼기";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -435,7 +435,7 @@ async function importDay() {
       pv("part", xlLevel, "참여도"); pv("focus", xlLevel, "집중도"); pv("mood", xlMood, "컨디션"); pv("hold", xlHold, "저녁 문자");
       const sc = cell("tscore");
       if (sc !== undefined) { const s0 = parseFloat(sc.replace(/[^\d.]/g, "")), m0 = parseFloat(String(cell("tmax") || "100").replace(/[^\d.]/g, "")) || 100; if (Number.isFinite(s0)) x.test = { n: cell("tname") || "테스트", s: s0, m: m0 }; else badV.push(`${name} 시험 점수 "${sc}"`); }
-      const sk = {}; for (const k of ["r", "w", "s", "l"]) { const v = cell("sk_" + k); if (v === undefined) continue; const n = Math.round(parseFloat(v)); if (n >= 1 && n <= 5) sk[k] = n; else badV.push(`${name} ${({ r: "읽기", w: "쓰기", s: "말하기", l: "듣기" })[k]} "${v}"`); }
+      const sk = {}; for (const k of ["r", "w", "s"]) { const v = cell("sk_" + k); if (v === undefined) continue; const n = Math.round(parseFloat(v)); if (n >= 1 && n <= 5) sk[k] = n; else badV.push(`${name} ${({ r: "읽기", w: "쓰기", s: "말하기", l: "듣기" })[k]} "${v}"`); }
       if (Object.keys(sk).length) x.skills = sk;
       const hw = cell("hw"); if (hw !== undefined) x.hw = /^없/.test(hw) ? "숙제 없음" : hw;
       const w = xlWriting(cell("writing")), c2 = xlHwChk(cell("hwchk"));
@@ -587,7 +587,7 @@ const HOLDS = [["", "자동 발송"], ["보강", "보강"], ["결강", "결강"]
 const LVS = [["3", "매우 좋음"], ["2", "좋음"], ["1", "노력 필요"]];
 const WRS = [["done", "완료"], ["none", "미완료"]];
 const MOODS = [["g", "🟢 안정"], ["o", "🟠 요즘 힘들어해요"], ["r", "🔴 퇴원 위험 높아요"]];
-const SKL = [["r", "읽기"], ["w", "쓰기"], ["s", "말하기"], ["l", "듣기"]];
+const SKL = [["r", "읽기"], ["w", "쓰기"], ["s", "말하기"]]; // 듣기는 뺐어요
 const TEST_NAMES = ["단어시험", "리딩테스트", "구두테스트", "문법테스트"];
 const jp = (t, d) => { try { const v = typeof t === "string" ? JSON.parse(t) : t; return v == null ? d : v; } catch { return d; } };
 const evSeg = (attr, list, cur) => `<div class="seg ev" ${attr}>${list.map(([v, l]) => `<button type="button" data-v="${v}" class="${String(cur || "") === v ? "on" : ""}">${l}</button>`).join("")}</div>`;

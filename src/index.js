@@ -260,7 +260,7 @@ function rpClean(d) {
 function strHash(x) { let h = 2166136261; for (const ch of String(x)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
 /* ---------- 평가 (참여도·집중도·테스트 점수·영역 평가) ---------- */
 const LV = { 3: "매우 좋음", 2: "좋음", 1: "노력 필요" };
-const SKILLS = [["r", "읽기"], ["w", "쓰기"], ["s", "말하기"], ["l", "듣기"]];
+const SKILLS = [["r", "읽기"], ["w", "쓰기"], ["s", "말하기"]]; // 듣기는 뺐어요 (원장님 요청)
 const lv = (v) => (LV[v] ? Number(v) : null);
 const jparse = (t, d) => { try { const v = JSON.parse(t || ""); return v == null ? d : v; } catch { return d; } };
 function cleanTests(a) {
