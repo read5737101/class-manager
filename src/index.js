@@ -1841,6 +1841,28 @@ async function api(req, env, path) {
     if (stmts.length) await env.DB.batch(stmts);
     return json({ students: out });
   }
+  // 학습 기록 초기화 (실제 사용 시작 전, 설정 단계에서 쌓인 기록 지우기) — 학생·반·선생님·설정·문구·알림톡·진도표는 그대로
+  const RESET_TABLES = [["records", "수업 기록"], ["lessonlog", "진도·숙제 기록"], ["msgs", "학부모 메시지(미리보기·보낸 기록)"], ["media", "수업 사진·영상"], ["goodbyes", "텀 종료 레포트"], ["pens", "예전 패널티 기록"]];
+  if (path === "/api/reset/learning" && M === "GET") {
+    const counts = [];
+    for (const [t, label] of RESET_TABLES) counts.push({ label, n: (await one(env, `SELECT COUNT(*) AS n FROM ${t}`)).n });
+    return json({ counts, left: (await one(env, "SELECT COUNT(*) AS n FROM students WHERE active=0")).n });
+  }
+  if (path === "/api/reset/learning" && M === "POST") {
+    const b = await body();
+    if (String(b.confirm || "").trim() !== "초기화") bad("확인 글자 '초기화'를 정확히 적어 주세요.");
+    // 사진·영상 파일도 지워요 (KV는 기한이 지나면 저절로 사라지지만 R2 영상은 남아서)
+    for (const m of await all(env, "SELECT id, store FROM media")) {
+      if (m.store === "r2") { if (env.VIDEO) await env.VIDEO.delete("m/" + m.id).catch(() => {}); }
+      else if (env.MEDIA) await env.MEDIA.delete("m:" + m.id).catch(() => {});
+    }
+    const st = RESET_TABLES.map(([t]) => env.DB.prepare(`DELETE FROM ${t}`));
+    // 날짜별 발송·미리보기 표시도 지워야 새로 시작한 날 자동 발송이 다시 돌아요
+    st.push(env.DB.prepare("DELETE FROM config WHERE k LIKE 'composed:%' OR k LIKE 'sent:%' OR k LIKE 'range:%' OR k LIKE 'retry:%' OR k LIKE 'lostok:%'"));
+    if (b.left) st.push(env.DB.prepare("DELETE FROM students WHERE active=0"));
+    await env.DB.batch(st);
+    return json({ ok: true });
+  }
   if (path === "/api/student" && M === "POST") {
     const b = await body(), name = clip(b.name, 30), phone = digits(b.phone);
     if (!name) bad("학생 이름을 입력해 주세요.");

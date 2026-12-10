@@ -281,7 +281,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.71 라이팅 알림 집계 기간";
+const APP_VER = "v11.72 학습 기록 초기화";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -1600,6 +1600,11 @@ async function renderManage() {
     ${dir ? `<div class="sec" id="hbsec"><h3>숙제함 연결 (학생증 · 별점)</h3><p class="sub">영어 숙제함 앱과 학생을 연결하면, 아이들 학생증 바코드로 출석·숙제를 찍고 별점이 숙제함 학생증에 쌓여요. 학부모 번호와 이름이 같은 학생끼리 자동으로 짝지어요.</p><div id="hbbox"><p class="sub">불러오는 중…</p></div></div>` : ""}
     ${dir ? `<div class="sec"><h3>설정 옮기기 (다른 학원 앱 복제용)</h3><p class="sub">문구·쿠션 멘트·알림 설정·숙제 버튼·진도표를 파일 하나로 내보내고, 새로 만든 학원 앱에서 가져와요. 학원 이름·학생·수업 기록·알림톡 템플릿 ID는 옮기지 않아요. (승인 문구는 참고용으로 들어가요)</p>
       <div class="bar"><button class="btn" id="sxp">설정 내보내기</button><label class="btn" style="cursor:pointer">설정 가져오기<input type="file" id="sim" accept=".json,application/json" hidden></label></div></div>` : ""}
+    ${dir ? `<div class="sec" style="border:1.5px solid var(--bad)"><h3 style="color:var(--bad)">학습 기록 초기화</h3><p class="sub">실제 사용을 시작하기 전에, 설정하면서 쌓인 기록을 모두 지우고 새로 시작해요. <b>되돌릴 수 없어요.</b> 필요하면 위 '기록 내려받기'로 먼저 받아 두세요.</p>
+      <div id="rsinfo" style="font-size:14px;margin:6px 0">불러오는 중…</div>
+      <div style="font-size:14px;margin:6px 0">그대로 남는 것: 학생 명단·학부모 번호, 반, 선생님, 학원 정보·설정, 메시지 문구, 알림톡 템플릿, 진도표</div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:14px;margin:8px 0"><input type="checkbox" id="rsleft"> 퇴원 처리된 학생도 명단에서 완전히 지우기 <span id="rsleftn" style="color:var(--mute)"></span></label>
+      <div class="bar"><input id="rsok" placeholder="확인하려면 '초기화'라고 적어 주세요" style="flex:1;min-width:200px;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px"><button class="btn" id="rsgo" disabled style="background:var(--bad);color:#fff;border-color:var(--bad)">모두 지우고 새로 시작</button></div></div>` : ""}
     <div class="sec"><h3>기록 내려받기</h3><p class="sub">수업 기록을 엑셀(CSV)로 받아 구글시트나 엑셀에서 열 수 있어요.</p>
       <div class="bar"><input type="date" id="ef" value="${S.today.slice(0, 8)}01"><span>~</span><input type="date" id="et" value="${S.today}"><button class="btn" id="exp">내려받기</button></div></div>
     ${dir ? `<div class="sec"><h3>원장 비밀번호 바꾸기</h3><div class="bar"><input type="password" id="op" placeholder="지금 비밀번호" style="flex:1;min-width:120px;border:1.5px solid var(--line);border-radius:10px;padding:8px"><input type="password" id="np" placeholder="새 비밀번호 (6자 이상)" style="flex:1;min-width:120px;border:1.5px solid var(--line);border-radius:10px;padding:8px"><button class="btn" id="cpw">바꾸기</button></div></div>` : ""}`;
@@ -1730,6 +1735,19 @@ function bindManage() {
     e.target.value = "";
   };
   const cp = $("#cpw"); if (cp) cp.onclick = async () => { try { const r = await api("/api/director/password", { old: $("#op").value, password: $("#np").value }); token = r.token; try { localStorage.setItem(TK, token); } catch {} toast("비밀번호를 바꿨어요"); re(); } catch (e) { toast(e.message); } };
+  if ($("#rsgo")) {
+    api("/api/reset/learning").then((r) => { $("#rsinfo").innerHTML = "지워지는 것: " + r.counts.map((c) => `${esc(c.label)} <b>${c.n}</b>건`).join(" · "); $("#rsleftn").textContent = r.left ? `(${r.left}명)` : "(없음)"; }).catch((x) => ($("#rsinfo").textContent = x.message));
+    $("#rsok").oninput = () => ($("#rsgo").disabled = $("#rsok").value.trim() !== "초기화");
+    $("#rsgo").onclick = async () => {
+      if (!confirm("정말 모든 학습 기록을 지울까요? 되돌릴 수 없어요.")) return;
+      $("#rsgo").disabled = true; $("#rsgo").textContent = "지우는 중…";
+      try {
+        await api("/api/reset/learning", { confirm: $("#rsok").value.trim(), left: $("#rsleft").checked });
+        Object.keys(localStorage).filter((k) => k.startsWith("cm-draft:")).forEach((k) => localStorage.removeItem(k)); // 이 기기에 남은 작성 중 내용도 지워요
+        toast("학습 기록을 모두 지웠어요. 새로 시작해요!"); renderManage();
+      } catch (x) { toast(x.message); $("#rsgo").disabled = false; $("#rsgo").textContent = "모두 지우고 새로 시작"; }
+    };
+  }
   $("#exp").onclick = async () => {
     try {
       const d = await api(`/api/export?from=${$("#ef").value}&to=${$("#et").value}`);
