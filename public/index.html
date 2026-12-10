@@ -281,7 +281,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.65 영역 평가 듣기 빼기";
+const APP_VER = "v11.66 엑셀 숙제 빈칸 = 없음";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -437,7 +437,8 @@ async function importDay() {
       if (sc !== undefined) { const s0 = parseFloat(sc.replace(/[^\d.]/g, "")), m0 = parseFloat(String(cell("tmax") || "100").replace(/[^\d.]/g, "")) || 100; if (Number.isFinite(s0)) x.test = { n: cell("tname") || "테스트", s: s0, m: m0 }; else badV.push(`${name} 시험 점수 "${sc}"`); }
       const sk = {}; for (const k of ["r", "w", "s"]) { const v = cell("sk_" + k); if (v === undefined) continue; const n = Math.round(parseFloat(v)); if (n >= 1 && n <= 5) sk[k] = n; else badV.push(`${name} ${({ r: "읽기", w: "쓰기", s: "말하기", l: "듣기" })[k]} "${v}"`); }
       if (Object.keys(sk).length) x.skills = sk;
-      const hw = cell("hw"); if (hw !== undefined) x.hw = /^없/.test(hw) ? "숙제 없음" : hw;
+      // 숙제: 파일에 숙제 칸이 있는데 비어 있으면 '숙제 없음'으로 넣어요 (원장님 요청)
+      const hw = cell("hw"); if (hw !== undefined) x.hw = /^없/.test(hw) ? "숙제 없음" : hw; else if (col.hw != null) x.hw = "숙제 없음";
       const w = xlWriting(cell("writing")), c2 = xlHwChk(cell("hwchk"));
       if (w === "?") badV.push(`${name} 라이팅 "${cell("writing")}"`); else if (w) x.writing = w;
       if (c2 === "?") badV.push(`${name} 숙제 검사 "${cell("hwchk")}"`); else if (c2) x.hwprev = c2;
