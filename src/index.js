@@ -1418,10 +1418,12 @@ async function api(req, env, path) {
     let lost = [];
     if (kind === "daily") {
       const has = new Map((await all(env, "SELECT sid, status FROM msgs WHERE kind=? AND date=?", kind, date)).map((m) => [m.sid, m.status]));
+      const okd = new Set(jparse(await getConf(env, `lostok:${kind}:${date}`), [])); // '확인'을 누른 학생은 다시 안 보여요
       for (const r of await all(env, "SELECT r.sid, r.att, st.name, st.active, st.cls FROM records r JOIN students st ON st.id=r.sid WHERE r.date=? ORDER BY st.name", date)) {
         const h = has.get(r.sid);
         if (h && h !== "deleted") continue;
         if (r.cls && !ids.has(r.cls)) continue;
+        if (okd.has(r.sid)) continue;
         lost.push({ sid: r.sid, name: r.name, why: !r.active ? "퇴원 처리된 학생이라 만들지 않아요" : !r.cls ? "반이 없는 학생이에요 (관리 → 학생에서 반을 정해 주세요)" : h === "deleted" ? "이 메시지를 지운 적이 있어서 다시 만들지 않아요" : "메시지 내용이 비어서 만들지 못했어요 (메시지 문구를 확인해 주세요)", deleted: h === "deleted" });
       }
     }
@@ -1551,6 +1553,15 @@ async function api(req, env, path) {
     const rows = all_.filter((r) => !b.checked || !r.hold);
     if (rows.length) await env.DB.batch(rows.map((r) => env.DB.prepare("UPDATE msgs SET checked=? WHERE id=?").bind(b.checked ? 1 : 0, r.id)));
     return json({ n: rows.length, skipped: b.checked ? all_.length - rows.length : 0 });
+  }
+  // '기록은 있는데 메시지가 없는 학생' 알림에서 확인을 누르면 그 날짜에는 다시 안 보여요
+  if (path === "/api/msgs/lostok" && M === "POST") {
+    const b = await body();
+    if (!isDate(b.date) || !SUBJECT[b.kind]) bad("요청을 확인해 주세요.");
+    const k = `lostok:${b.kind}:${b.date}`, cur = new Set(jparse(await getConf(env, k), []));
+    for (const x of Array.isArray(b.sids) ? b.sids.slice(0, 500) : []) cur.add(String(x));
+    await setConf(env, k, JSON.stringify([...cur]));
+    return json({ ok: true });
   }
   // 지운 메시지를 되살려 다시 만들기
   if (path === "/api/msgs/restore" && M === "POST") {
