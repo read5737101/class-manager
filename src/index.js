@@ -337,6 +337,13 @@ async function init(env) {
         if (raw) { try { const o = JSON.parse(raw); o.notifyIn = o.notifyLate = o.notifyOut = false; await setConf(env, "settings", JSON.stringify(o)); } catch {} }
         await setConf(env, "mig_notify_off", "1");
       }
+      // one-time: 이 학원은 알림톡만 써요(API Key에 문자 권한 없음) → '알림톡만 보내기'를 켜 둬요.
+      // 꺼져 있으면 알림톡에 '실패 시 문자로' 옵션이 붙어서 솔라피가 "보낼 수 없는 메시지 타입"으로 통째로 거절해요.
+      if (!(await getConf(env, "mig_smsoff"))) {
+        const raw = await getConf(env, "settings");
+        try { const o = raw ? JSON.parse(raw) : {}; o.smsOff = true; await setConf(env, "settings", JSON.stringify(o)); } catch {}
+        await setConf(env, "mig_smsoff", "1");
+      }
     }
   }
   ready = true;
@@ -484,6 +491,7 @@ function smsMessage(env, to, text, subject, ata, smsOff) {
 // 솔라피 오류를 원인과 해결 방법이 보이게 한국어로 덧붙여요 (설치할 때 원인 찾는 시간을 줄이려고)
 function solapiHint(t, status) {
   const x = String(t || "");
+  if (/메시지 타입/.test(x)) return "→ 이 API Key로는 보낼 수 없는 종류예요. 알림톡에 '실패하면 문자로 보내기'가 붙었거나(관리 → 발송 방식의 '알림톡만 보내기'를 켜고 저장), 알림톡 템플릿이 없어 문자로 보내려 한 경우예요.";
   if (/권한이 없|permission|forbidden/i.test(x)) return "→ 이 솔라피 API Key에 해당 발송 권한이 없어요. 알림톡만 쓰신다면 관리 → 발송 방식에서 '알림톡만 보내기'를 켜 주세요. 문자(SMS·LMS) 발송·문자 대체발송은 솔라피 규정상 고정 IP가 필요해서 Cloudflare에서는 쓸 수 없어요.";
   if (/\bip\b|ip ?address|아이피|허용.?ip|allow.?ip|whitelist/i.test(x)) return "→ 솔라피 API Key에 '허용 IP'가 설정돼 있어요. Cloudflare는 보내는 IP가 매번 바뀌어서 막혀요. 솔라피 콘솔 → API Key 관리에서 허용 IP를 모두 지우고 저장하세요.";
   if (/signature|invalid.?api.?key|apikey|api key|unauthori[sz]ed|authenticat|인증/i.test(x) || status === 401) return "→ API Key 또는 Secret이 맞지 않아요. 솔라피에서 Secret을 재발급(처음 한 번만 보여요)하고 Cloudflare 비밀값 SOLAPI_KEY·SOLAPI_SECRET을 다시 넣으세요. 앞뒤 공백 없이 그대로 붙여 넣으세요.";
