@@ -283,7 +283,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.77 디스커션 녹음 탭";
+const APP_VER = "v11.78 선생님도 새 학생 등록";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["rec", "디스커션 녹음"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -414,7 +414,7 @@ async function importDay() {
     const out = $("#xi_r"); out.textContent = "읽는 중…"; $("#xi_go").disabled = true; ready = []; fresh = [];
     let rows, students;
     let left = new Set();
-    try { rows = await fileRows(f); const su = await api("/api/setup"); students = su.students; known = students; classes = su.classes || []; left = new Set((su.left || []).map(nmFull)); } catch (x) { out.innerHTML = `<span style="color:var(--bad)">파일을 읽지 못했어요: ${esc(x.message)}</span>`; return; }
+    try { rows = await fileRows(f); const su = await api("/api/setup"); students = su.students; known = students; classes = (su.classes || []).filter((c) => S.me.role === "director" || c.teacher === S.me.id || !c.teacher); left = new Set((su.left || []).map(nmFull)); } catch (x) { out.innerHTML = `<span style="color:var(--bad)">파일을 읽지 못했어요: ${esc(x.message)}</span>`; return; }
     const hi = rows.findIndex((r) => r.some((c) => /이름|성명/.test(nmFull(c))));
     if (hi < 0) { out.innerHTML = `<span style="color:var(--bad)">"학생이름" 제목 칸을 찾지 못했어요. 첫 줄에 제목이 있는지 확인해 주세요.</span>`; return; }
     const col = {}; rows[hi].forEach((c, i) => { const t = nmFull(c); if (!t) return; const k = XL_COLS.find(([key, re]) => col[key] == null && re.test(t)); if (k) col[k[0]] = i; });
@@ -475,8 +475,7 @@ async function importDay() {
         ${ready.slice(0, 300).map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.today || "")}</td><td>${W[x.writing] || ""}</td><td>${esc(x.hw || "")}</td><td>${H[x.hwprev] || ""}</td><td>${esc((x.note || "").slice(0, 40))}</td><td>${[L3[x.part], L3[x.focus]].filter(Boolean).join(" / ")}</td><td>${MD[x.mood] || ""}</td><td>${x.test ? esc(`${x.test.n} ${x.test.s}/${x.test.m}`) : ""}</td>${hasSk ? `<td>${x.skills ? Object.entries(x.skills).map(([k, v]) => ({ r: "읽", w: "쓰", s: "말", l: "듣" })[k] + v).join(" ") : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : ""}`;
     const label = () => { const n = fresh.filter((y, i) => { const c = $(`[data-fresh="${i}"]`); return c && c.checked; }).length; $("#xi_go").disabled = !ready.length && !n; $("#xi_go").textContent = ready.length + n ? `${ready.length + n}명 저장하기${n ? ` (새 학생 ${n}명 등록)` : ""}` : "저장하기"; };
     $$("[data-fresh]").forEach((c) => (c.onchange = label)); label();
-    if (fresh.length && S.me.role !== "director") { $("#xi_r").insertAdjacentHTML("beforeend", `<div style="color:var(--bad);margin-top:6px">새 학생 등록은 원장님만 할 수 있어요. 원장님께 등록을 부탁드리고, 등록된 뒤 이 파일을 다시 올려 주세요. (나머지 학생은 지금 저장돼요)</div>`); $$("[data-fresh]").forEach((c) => { c.checked = false; c.disabled = true; }); label(); }
-    else if (fresh.length && !classes.length) { $("#xi_r").insertAdjacentHTML("beforeend", `<div style="color:var(--bad);margin-top:6px">반이 하나도 없어서 새 학생을 등록할 수 없어요. 관리 → 반에서 먼저 만들어 주세요.</div>`); $$("[data-fresh]").forEach((c) => { c.checked = false; c.disabled = true; }); label(); }
+    if (fresh.length && !classes.length) { $("#xi_r").insertAdjacentHTML("beforeend", `<div style="color:var(--bad);margin-top:6px">반이 하나도 없어서 새 학생을 등록할 수 없어요. 관리 → 반에서 먼저 만들어 주세요.</div>`); $$("[data-fresh]").forEach((c) => { c.checked = false; c.disabled = true; }); label(); }
   };
   $("#xi_go").onclick = async () => {
     const btn = $("#xi_go"); btn.disabled = true; btn.textContent = "저장 중…";
@@ -497,16 +496,16 @@ async function importDay() {
       }
       closeModal();
       // 저장 결과: 저장 안 된 학생, 학부모 번호가 없어 메시지가 안 가는 학생을 선생님이 바로 알 수 있게 창으로 보여 줘요
-      const notSaved = [...fresh.filter((y) => !pickFresh.includes(y)).map((y) => `${y.name} (${S.me.role === "director" ? "새 학생 등록을 체크하지 않음" : "새 학생 — 원장님 등록 필요"})`), ...skipped];
+      const notSaved = [...fresh.filter((y) => !pickFresh.includes(y)).map((y) => `${y.name} (새 학생 등록을 체크하지 않음)`), ...skipped];
       const noPhone = [...new Set([...ready.map((x) => known.find((s) => s.id === x.sid)).filter((s) => s && !s.phone).map((s) => s.name), ...newNoPhone])];
       if (notSaved.length || noPhone.length || notes.length) {
         modal(`<h3 style="margin:0 0 8px">저장했어요 — 확인이 필요한 학생이 있어요</h3>
           <p style="margin:0 0 10px">${saved}명 저장${made ? ` (새 학생 ${made}명 등록)` : ""}</p>
           ${notSaved.length ? `<div style="padding:10px 12px;border-radius:10px;background:var(--bad-bg);margin-bottom:8px"><b style="color:var(--bad)">저장되지 않은 학생 ${notSaved.length}명</b><div style="font-size:14px;margin-top:4px">${notSaved.map(esc).join("<br>")}</div>
-            <div style="font-size:12px;color:var(--ink2);margin-top:6px">원장님이 관리 → 학생에서 등록한 뒤, 같은 엑셀 파일을 다시 올리면 저장돼요.</div></div>` : ""}
+            <div style="font-size:12px;color:var(--ink2);margin-top:6px">새 학생이 맞으면 같은 엑셀 파일을 다시 올리고 '앱에 없는 학생'에서 체크한 채 저장하면 등록과 함께 저장돼요.</div></div>` : ""}
           ${notes.length ? `<div style="padding:10px 12px;border-radius:10px;background:var(--warn-bg);margin-bottom:8px"><b style="color:var(--warn)">일부만 저장된 학생 ${notes.length}명</b><div style="font-size:14px;margin-top:4px">${notes.map(esc).join("<br>")}</div></div>` : ""}
           ${noPhone.length ? `<div style="padding:10px 12px;border-radius:10px;background:var(--warn-bg)"><b style="color:var(--warn)">학부모 번호가 없는 학생 ${noPhone.length}명</b> — 기록은 저장됐지만 학부모님께 메시지가 가지 않아요<div style="font-size:14px;margin-top:4px">${noPhone.map(esc).join(", ")}</div>
-            <div style="font-size:12px;color:var(--ink2);margin-top:6px">${S.me.role === "director" ? "관리 → 학생 → 수정에서 학부모 번호를 넣어 주세요." : "원장님께 학부모 번호 등록을 부탁드려요."} 번호를 넣은 뒤 학부모 메시지 탭에서 미리보기를 다시 만들면 돼요.</div></div>` : ""}
+            <div style="font-size:12px;color:var(--ink2);margin-top:6px">${S.me.role === "director" ? "관리 → 학생 → 수정에서 학부모 번호를 넣어 주세요." : "내 반 → 학생에서 그 학생의 '번호 넣기'를 눌러 넣어 주세요."} 번호를 넣은 뒤 학부모 메시지 탭에서 미리보기를 다시 만들면 돼요.</div></div>` : ""}
           <div class="bar" style="margin-top:12px"><span class="sp"></span><button class="btn dark" onclick="closeModal()">확인</button></div>`);
       } else toast(`${saved}명 저장했어요${made ? ` (새 학생 ${made}명 등록)` : ""}`);
       const d = [...dates]; if (d.length === 1 && d[0] !== S.date) S.date = d[0];
@@ -1633,9 +1632,10 @@ async function renderManage() {
     <div class="sec"><h3>${dir ? "반" : "내 반"}</h3><p class="sub">모든 반은 개별수업이에요. 학생마다 따로 진도가 넘어가요.</p>
       <table><thead><tr><th>반</th><th>과정</th><th>종류</th><th>시간</th><th>선생님</th><th>진도표</th>${dir ? "<th></th>" : ""}</tr></thead><tbody>${myCls.map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.course || "-")}</td><td>${c.kind === "group" ? "그룹" : "개별"}</td><td>${esc(c.time || "")}</td><td>${esc(tName(c.teacher))}</td><td>${c.rot ? esc(c.rot.split(",").map(curName).join(" → ")) + " → 처음" : esc(curName(c.cur)) + (c.cur ? ` (${c.start}차시부터)` : "")}</td>${dir ? `<td style="text-align:right"><button class="btn sm" data-ec="${c.id}">수정</button></td>` : ""}</tr>`).join("") || `<tr><td colspan="6" style="color:var(--mute)">아직 반이 없어요.</td></tr>`}</tbody></table>
       ${dir ? `<button class="btn" style="margin-top:10px" data-ec="">+ 반 추가</button>` : ""}</div>
-    <div class="sec"><h3>학생</h3><p class="sub">${dir ? "엑셀·PDF를 올리거나 엑셀에서 복사해 붙여 넣으면 한 번에 등록돼요. 같은 이름이 있으면 번호와 반만 바꿔요." : "내 반 학생들이에요."}</p>
+    <div class="sec"><h3>학생</h3><p class="sub">${dir ? "엑셀·PDF를 올리거나 엑셀에서 복사해 붙여 넣으면 한 번에 등록돼요. 같은 이름이 있으면 번호와 반만 바꿔요." : "내 반 학생들이에요. 새 학생은 선생님도 등록할 수 있어요(이미 있는 학생의 정보 수정·퇴원 처리는 원장님). 학부모 번호가 없는 학생은 '번호 넣기'로 넣어요."}</p>
+      ${!dir ? `<div class="bar"><button class="btn dark" id="imp">엑셀 / PDF / 붙여넣기로 등록</button><button class="btn" id="tadd">+ 한 명 추가</button><input type="search" id="sq" placeholder="이름 검색" style="flex:1;min-width:120px;border:1.5px solid var(--line);border-radius:10px;padding:7px 10px"></div>` : ""}
       ${dir ? `<div class="bar"><button class="btn dark" id="imp">엑셀 / PDF / 붙여넣기로 등록</button><button class="btn" data-es="">+ 한 명 추가</button><button class="btn" id="bulk" disabled>선택한 학생 한 번에 바꾸기</button><input type="search" id="sq" placeholder="이름·반 검색 (반 이름으로 찾고 모두 고르기)" style="flex:1;min-width:120px;border:1.5px solid var(--line);border-radius:10px;padding:7px 10px"></div>` : ""}
-      <table><thead><tr>${dir ? '<th style="width:28px"><input type="checkbox" id="ball" title="검색된 학생 모두 고르기 (다른 쪽 포함)"></th>' : ""}<th>이름</th><th>반</th><th>학부모 번호</th><th>개별 진도</th>${dir ? "<th></th>" : ""}</tr></thead><tbody id="stb">${D.students.map((s) => `<tr data-n="${esc(s.name)} ${esc(cName(s.cls))}">${dir ? `<td><input type="checkbox" data-pick="${s.id}"></td>` : ""}<td><b>${esc(s.name)}</b></td><td>${esc(cName(s.cls))}${s.days ? `<br><small style="color:var(--mute)">${s.days.split(",").map((d) => DOW[d]).join("")}</small>` : ""}</td><td>${s.phone ? esc(dir ? s.phone.replace(/^(\d{3})(\d+)(\d{4})$/, "$1-$2-$3") : s.phone) : '<span class="tag warn">없음</span>'}</td><td style="font-size:13px">${s.rot ? esc(s.rot.split(",").map(curName).join(" → ")) : s.cur ? `${esc(curName(s.cur))} ${s.start}차시부터` : ""}</td>${dir ? `<td style="text-align:right"><button class="btn sm" data-es="${s.id}">수정</button></td>` : ""}</tr>`).join("") || `<tr><td colspan="5" style="color:var(--mute)">아직 학생이 없어요.</td></tr>`}</tbody></table><div class="pager" id="spg"></div></div>
+      <table><thead><tr>${dir ? '<th style="width:28px"><input type="checkbox" id="ball" title="검색된 학생 모두 고르기 (다른 쪽 포함)"></th>' : ""}<th>이름</th><th>반</th><th>학부모 번호</th><th>개별 진도</th>${dir ? "<th></th>" : ""}</tr></thead><tbody id="stb">${D.students.map((s) => `<tr data-n="${esc(s.name)} ${esc(cName(s.cls))}">${dir ? `<td><input type="checkbox" data-pick="${s.id}"></td>` : ""}<td><b>${esc(s.name)}</b></td><td>${esc(cName(s.cls))}${s.days ? `<br><small style="color:var(--mute)">${s.days.split(",").map((d) => DOW[d]).join("")}</small>` : ""}</td><td>${s.phone ? esc(dir ? s.phone.replace(/^(\d{3})(\d+)(\d{4})$/, "$1-$2-$3") : s.phone) : `<span class="tag warn">없음</span>${dir ? "" : ` <button class="btn sm" data-tph="${s.id}">번호 넣기</button>`}`}</td><td style="font-size:13px">${s.rot ? esc(s.rot.split(",").map(curName).join(" → ")) : s.cur ? `${esc(curName(s.cur))} ${s.start}차시부터` : ""}</td>${dir ? `<td style="text-align:right"><button class="btn sm" data-es="${s.id}">수정</button></td>` : ""}</tr>`).join("") || `<tr><td colspan="5" style="color:var(--mute)">아직 학생이 없어요.</td></tr>`}</tbody></table><div class="pager" id="spg"></div></div>
     ${dir ? `<div class="sec"><h3>진도표</h3><p class="sub">과정(중등·초등 리딩·초등 파닉스 등)별로 나눠 관리해요. 엑셀에서 표를 복사해 붙여 넣으면 돼요.</p>
       <div class="seg" id="mtabs" style="margin-bottom:10px;flex-wrap:wrap">${["", ...courses()].map((co) => `<button data-mco="${esc(co)}" class="${(S.mcourse || "") === co ? "on" : ""}">${esc(co || "전체")} ${co ? D.curricula.filter((x) => x.course === co).length : D.curricula.length}</button>`).join("")}</div>
       <table><thead><tr><th>진도표</th><th>과정</th><th>차시</th><th></th></tr></thead><tbody>${D.curricula.filter((c) => !S.mcourse || c.course === S.mcourse).map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.course || "-")}</td><td>${c.n}개</td><td style="text-align:right"><button class="btn sm" data-eu="${c.id}">열기·수정</button></td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--mute)">이 과정에 진도표가 없어요.</td></tr>`}</tbody></table>
@@ -1782,6 +1782,13 @@ function bindManage() {
   const sq = $("#sq"); if (sq) sq.oninput = () => { S.spage = 1; pg(); };
   pg();
   const imp = $("#imp"); if (imp) imp.onclick = importStudents;
+  const ta = $("#tadd"); if (ta) ta.onclick = () => teacherAddStudent(S.setup.classes.filter((c) => c.teacher === S.me.id || !c.teacher));
+  $$("[data-tph]").forEach((b) => (b.onclick = () => {
+    const st = D.students.find((x) => x.id === b.dataset.tph);
+    modal(`<h3>${esc(st.name)} 학부모 번호 넣기</h3><input id="tph" inputmode="tel" placeholder="010-1234-5678" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px"><p class="err" id="merr"></p>
+      <div class="bar" style="margin-top:10px"><span class="sp"></span><button class="btn" onclick="closeModal()">취소</button><button class="btn dark" id="tphgo">저장</button></div>`);
+    $("#tphgo").onclick = async () => { try { await api("/api/student/phone", { id: st.id, phone: $("#tph").value }); closeModal(); toast("번호를 넣었어요. 오늘 메시지는 학부모 메시지 탭에서 미리보기를 다시 만들면 들어가요."); renderManage(); } catch (e) { $("#merr").textContent = e.message; } };
+  }));
   const ss = $("#ssave");
   if (ss) ss.onclick = async () => {
     const wk = $("#s_wk").value;
@@ -1990,6 +1997,18 @@ function studentsFromRows(rows) {
   }
   return out;
 }
+// 선생님 계정: 새 학생 한 명 등록 (이름·학부모 번호·반)
+function teacherAddStudent(cls) {
+  if (!cls.length) { toast("등록할 수 있는 반이 없어요. 원장님께 반 배정을 부탁해 주세요."); return; }
+  const def = (cls.find((c) => c.name.replace(/\s+/g, "") === "클래스1") || cls[0]).id;
+  modal(`<h3>새 학생 등록</h3>
+    <div class="f"><label>학생 이름</label><input id="tn" placeholder="예: 김하늘 (같은 이름이 있으면 김하늘2)" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px"></div>
+    <div class="f" style="margin-top:10px"><label>학부모 번호</label><input id="tp" inputmode="tel" placeholder="010-1234-5678" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px"></div>
+    <div class="f" style="margin-top:10px"><label>반</label><select id="tc">${cls.map((c) => `<option value="${c.id}" ${c.id === def ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
+    <p class="err" id="merr"></p>
+    <div class="bar" style="margin-top:10px"><span class="sp"></span><button class="btn" onclick="closeModal()">취소</button><button class="btn dark" id="tgo">등록</button></div>`);
+  $("#tgo").onclick = async () => { try { const r = await api("/api/student", { name: $("#tn").value, phone: $("#tp").value, cls: $("#tc").value }); closeModal(); toast(r.back ? "예전에 다니던 학생이라 기록을 이어서 다시 등록했어요." : "등록했어요."); renderManage(); } catch (e) { $("#merr").textContent = e.message; } };
+}
 function importStudents() {
   modal(`<h3>학생 한 번에 등록</h3><p class="sub" style="color:var(--mute);font-size:13px;margin:0 0 10px">엑셀·PDF 파일을 고르거나, 엑셀에서 "학생이름 / 학부모 번호 / 반" 칸을 복사해 붙여 넣어 주세요. 반을 비우면 클래스1로 들어가요. 반 이름이 같으면 그 반으로, 없는 반이면 새로 만들어져요.</p>
     <div class="bar"><input type="file" id="if" accept=".xlsx,.xls,.csv,.pdf"></div>
@@ -2004,7 +2023,7 @@ function importStudents() {
   };
   $("#ip").oninput = () => { list = studentsFromRows(textRows($("#ip").value)); show(); };
   $("#if").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { $("#iprev").textContent = "읽는 중…"; list = studentsFromRows(await fileRows(f)); show(); if (!list.length) $("#iprev").textContent = "학생 이름을 찾지 못했어요. 붙여넣기로 해 주세요."; } catch (err) { $("#iprev").textContent = err.message; } };
-  $("#igo").onclick = async () => { try { const r = await api("/api/students/import", { students: list }); closeModal(); toast(`새로 ${r.added}명, 수정 ${r.updated}명${r.madeCls ? `, 새 반 ${r.madeCls}개` : ""}`); renderManage(); } catch (e) { $("#merr").textContent = e.message; } };
+  $("#igo").onclick = async () => { try { const r = await api("/api/students/import", { students: list }); closeModal(); toast(`새로 ${r.added}명, ${S.me.role === "director" ? "수정" : "번호 채움"} ${r.updated}명${r.madeCls ? `, 새 반 ${r.madeCls}개` : ""}${(r.skipped || []).length ? ` · 건너뜀: ${r.skipped.join(", ")}` : ""}`); renderManage(); } catch (e) { $("#merr").textContent = e.message; } };
 }
 async function editCur(id) {
   let cur = null, lessons = [];

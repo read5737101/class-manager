@@ -1787,6 +1787,75 @@ async function api(req, env, path) {
       settings: await settings(env), sms: smsStatus(env), defaults: DEFAULTS,
     });
   }
+  /* ----- 학생 등록: 원장님이 안 계셔도 이어서 일할 수 있게 선생님도 새 학생을 등록해요 (내가 쓰는 반에만) ----- */
+  if (path === "/api/import/students" && M === "POST") {
+    const b = await body(), cls = await one(env, "SELECT id FROM classes WHERE id=?", String(b.cls || ""));
+    if (!cls) bad("등록할 반을 골라 주세요.");
+    if (!(await canClass(env, me, cls.id))) return fail(403, "이 반에는 등록할 수 없어요.");
+    const list = (Array.isArray(b.students) ? b.students : []).slice(0, 300);
+    const have = new Map((await all(env, "SELECT id, name FROM students WHERE active=1")).map((x) => [x.name.replace(/\s+/g, ""), x.id]));
+    const gone = new Map((await all(env, "SELECT id, name FROM students WHERE active=0 ORDER BY rowid DESC")).map((x) => [x.name.replace(/\s+/g, ""), x.id]));
+    const out = [], stmts = [];
+    for (const x of list) {
+      const name = clip(x.name, 30); if (!name) continue;
+      const k = name.replace(/\s+/g, "");
+      if (have.has(k)) { out.push({ name, id: have.get(k), made: false }); continue; }
+      const ph = digits(x.phone), phone = /^01\d{8,9}$/.test(ph) ? ph : null;
+      if (gone.has(k)) { // 다시 다니는 학생: 예전 기록을 이어서 써요
+        const id = gone.get(k); stmts.push(env.DB.prepare("UPDATE students SET active=1, cls=?, phone=COALESCE(?, phone) WHERE id=?").bind(cls.id, phone, id));
+        have.set(k, id); out.push({ name, id, made: true, back: true, phone: !!phone }); continue;
+      }
+      const id = rand(6);
+      stmts.push(env.DB.prepare("INSERT INTO students (id, name, cls, phone, start) VALUES (?,?,?,?,1)").bind(id, name, cls.id, phone));
+      have.set(k, id); out.push({ name, id, made: true, phone: !!phone, phoneBad: !!ph && !phone });
+    }
+    if (stmts.length) await env.DB.batch(stmts);
+    return json({ students: out });
+  }
+  if (me.role !== "director" && path === "/api/student" && M === "POST") {
+    const b = await body(), name = clip(b.name, 30), phone = digits(b.phone);
+    if (b.id) return fail(403, "학생 정보 수정은 원장님만 할 수 있어요.");
+    if (!name) bad("학생 이름을 입력해 주세요.");
+    if (phone && !/^01\d{8,9}$/.test(phone)) bad("학부모 번호를 확인해 주세요.");
+    if (!b.cls || !(await canClass(env, me, String(b.cls)))) bad("등록할 반을 골라 주세요.");
+    if (await one(env, "SELECT id FROM students WHERE active=1 AND REPLACE(name,' ','')=?", name.replace(/\s+/g, ""))) bad(`이미 '${name}' 학생이 있어요. 다른 학생이면 이름 뒤에 숫자를 붙여 주세요 (예: ${name}2).`);
+    const back = await one(env, "SELECT id FROM students WHERE active=0 AND REPLACE(name,' ','')=? ORDER BY rowid DESC LIMIT 1", name.replace(/\s+/g, ""));
+    if (back) await run(env, "UPDATE students SET active=1, cls=?, phone=COALESCE(?, phone) WHERE id=?", String(b.cls), phone || null, back.id);
+    else await run(env, "INSERT INTO students (id, name, cls, phone, start) VALUES (?,?,?,?,1)", rand(6), name, String(b.cls), phone || null);
+    return json({ ok: true, back: !!back });
+  }
+  // 학부모 번호가 비어 있는 학생에게만 선생님이 번호를 넣을 수 있어요 (이미 있는 번호를 바꾸는 건 원장님만)
+  if (path === "/api/student/phone" && M === "POST") {
+    const b = await body(), phone = digits(b.phone);
+    const st = await one(env, "SELECT id, cls, phone FROM students WHERE id=?", String(b.id || ""));
+    if (!st || !st.cls || !(await canClass(env, me, st.cls))) return fail(403, "이 학생은 바꿀 수 없어요.");
+    if (!/^01\d{8,9}$/.test(phone)) bad("학부모 번호를 확인해 주세요.");
+    if (st.phone && me.role !== "director") return fail(403, "이미 번호가 있어요. 번호를 바꾸려면 원장님께 부탁해 주세요.");
+    await run(env, "UPDATE students SET phone=? WHERE id=?", phone, st.id);
+    return json({ ok: true });
+  }
+  if (me.role !== "director" && path === "/api/students/import" && M === "POST") {
+    const b = await body(), list = Array.isArray(b.students) ? b.students.slice(0, 300) : [];
+    const mine = await myClasses(env, me), byName = new Map(mine.map((c) => [c.name.replace(/\s+/g, ""), c.id]));
+    const defCls = byName.get("클래스1") || (mine[0] && mine[0].id);
+    if (!defCls) bad("등록할 수 있는 반이 없어요.");
+    const existing = await all(env, "SELECT id, name, phone, active FROM students ORDER BY active DESC, rowid DESC");
+    const stmts = []; let added = 0, updated = 0; const skipped = [];
+    for (const x of list) {
+      const name = clip(x.name, 30); if (!name) continue;
+      const k = name.replace(/\s+/g, ""), phone = /^01\d{8,9}$/.test(digits(x.phone)) ? digits(x.phone) : null;
+      const cls = x.cls ? byName.get(String(x.cls).replace(/\s+/g, "")) : defCls;
+      if (!cls) { skipped.push(`${name} (내가 쓰는 반이 아니에요: ${x.cls})`); continue; }
+      const act = existing.find((e) => e.active && e.name.replace(/\s+/g, "") === k);
+      if (act) { if (phone && !act.phone) { stmts.push(env.DB.prepare("UPDATE students SET phone=? WHERE id=?").bind(phone, act.id)); updated++; } continue; } // 이미 있는 학생은 비어 있는 번호만 채워요
+      const back = existing.find((e) => !e.active && e.name.replace(/\s+/g, "") === k);
+      if (back) { stmts.push(env.DB.prepare("UPDATE students SET active=1, cls=?, phone=COALESCE(?, phone) WHERE id=?").bind(cls, phone, back.id)); back.active = 1; added++; continue; }
+      const id = rand(6); stmts.push(env.DB.prepare("INSERT INTO students (id, name, cls, phone) VALUES (?,?,?,?)").bind(id, name, cls, phone));
+      existing.unshift({ id, name, phone, active: 1 }); added++;
+    }
+    for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
+    return json({ added, updated, madeCls: 0, skipped });
+  }
   director(me);
   /* ----- 숙제함 연결 (원장님만) ----- */
   if (path === "/api/hb" && M === "GET") {
@@ -1898,29 +1967,6 @@ async function api(req, env, path) {
     return json({ ok: true, n: ids.length });
   }
   // 엑셀 불러오기에서 앱에 없던 학생을 한 번에 등록 (이미 같은 이름이 있으면 그 학생을 그대로 써요)
-  if (path === "/api/import/students" && M === "POST") {
-    const b = await body(), cls = await one(env, "SELECT id FROM classes WHERE id=?", String(b.cls || ""));
-    if (!cls) bad("등록할 반을 골라 주세요.");
-    const list = (Array.isArray(b.students) ? b.students : []).slice(0, 300);
-    const have = new Map((await all(env, "SELECT id, name FROM students WHERE active=1")).map((x) => [x.name.replace(/\s+/g, ""), x.id]));
-    const gone = new Map((await all(env, "SELECT id, name FROM students WHERE active=0 ORDER BY rowid DESC")).map((x) => [x.name.replace(/\s+/g, ""), x.id]));
-    const out = [], stmts = [];
-    for (const x of list) {
-      const name = clip(x.name, 30); if (!name) continue;
-      const k = name.replace(/\s+/g, "");
-      if (have.has(k)) { out.push({ name, id: have.get(k), made: false }); continue; }
-      const ph = digits(x.phone), phone = /^01\d{8,9}$/.test(ph) ? ph : null;
-      if (gone.has(k)) { // 다시 다니는 학생: 예전 기록을 이어서 써요
-        const id = gone.get(k); stmts.push(env.DB.prepare("UPDATE students SET active=1, cls=?, phone=COALESCE(?, phone) WHERE id=?").bind(cls.id, phone, id));
-        have.set(k, id); out.push({ name, id, made: true, back: true, phone: !!phone }); continue;
-      }
-      const id = rand(6);
-      stmts.push(env.DB.prepare("INSERT INTO students (id, name, cls, phone, start) VALUES (?,?,?,?,1)").bind(id, name, cls.id, phone));
-      have.set(k, id); out.push({ name, id, made: true, phone: !!phone, phoneBad: !!ph && !phone });
-    }
-    if (stmts.length) await env.DB.batch(stmts);
-    return json({ students: out });
-  }
   // 학습 기록 초기화 (실제 사용 시작 전, 설정 단계에서 쌓인 기록 지우기) — 학생·반·선생님·설정·문구·알림톡·진도표는 그대로
   const RESET_TABLES = [["records", "수업 기록"], ["lessonlog", "진도·숙제 기록"], ["msgs", "학부모 메시지(미리보기·보낸 기록)"], ["media", "수업 사진·영상"], ["goodbyes", "텀 종료 레포트"], ["pens", "예전 패널티 기록"]];
   if (path === "/api/reset/learning" && M === "GET") {
