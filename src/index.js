@@ -321,7 +321,7 @@ async function init(env) {
     ]);
     {
       // columns added later; ignore "duplicate column" on databases that already have them
-      for (const sql of ["ALTER TABLE records ADD COLUMN part INTEGER", "ALTER TABLE records ADD COLUMN focus INTEGER", "ALTER TABLE records ADD COLUMN tests TEXT", "ALTER TABLE records ADD COLUMN skills TEXT", "ALTER TABLE records ADD COLUMN mood TEXT", "ALTER TABLE records ADD COLUMN writing TEXT", "ALTER TABLE curricula ADD COLUMN course TEXT", "ALTER TABLE classes ADD COLUMN course TEXT", "ALTER TABLE curricula ADD COLUMN loop INTEGER NOT NULL DEFAULT 1", "ALTER TABLE lessonlog ADD COLUMN cur TEXT", "ALTER TABLE classes ADD COLUMN rot TEXT", "ALTER TABLE students ADD COLUMN rot TEXT", "ALTER TABLE lessonlog ADD COLUMN ncur TEXT", "ALTER TABLE lessonlog ADD COLUMN nseq INTEGER", "ALTER TABLE msgs ADD COLUMN vars TEXT", "ALTER TABLE msgs ADD COLUMN ata TEXT", "ALTER TABLE msgs ADD COLUMN style TEXT", "ALTER TABLE students ADD COLUMN days TEXT", "ALTER TABLE msgs ADD COLUMN kakao INTEGER NOT NULL DEFAULT 1", "ALTER TABLE msgs ADD COLUMN sends INTEGER NOT NULL DEFAULT 0", "ALTER TABLE records ADD COLUMN hold TEXT", "ALTER TABLE msgs ADD COLUMN hold TEXT", "ALTER TABLE media ADD COLUMN store TEXT", "ALTER TABLE students ADD COLUMN hb TEXT", "ALTER TABLE students ADD COLUMN hbcode TEXT"]) await env.DB.prepare(sql).run().catch(() => {});
+      for (const sql of ["ALTER TABLE records ADD COLUMN part INTEGER", "ALTER TABLE records ADD COLUMN focus INTEGER", "ALTER TABLE records ADD COLUMN tests TEXT", "ALTER TABLE records ADD COLUMN skills TEXT", "ALTER TABLE records ADD COLUMN mood TEXT", "ALTER TABLE records ADD COLUMN writing TEXT", "ALTER TABLE curricula ADD COLUMN course TEXT", "ALTER TABLE classes ADD COLUMN course TEXT", "ALTER TABLE curricula ADD COLUMN loop INTEGER NOT NULL DEFAULT 1", "ALTER TABLE lessonlog ADD COLUMN cur TEXT", "ALTER TABLE classes ADD COLUMN rot TEXT", "ALTER TABLE students ADD COLUMN rot TEXT", "ALTER TABLE lessonlog ADD COLUMN ncur TEXT", "ALTER TABLE lessonlog ADD COLUMN nseq INTEGER", "ALTER TABLE msgs ADD COLUMN vars TEXT", "ALTER TABLE msgs ADD COLUMN ata TEXT", "ALTER TABLE msgs ADD COLUMN style TEXT", "ALTER TABLE students ADD COLUMN days TEXT", "ALTER TABLE msgs ADD COLUMN kakao INTEGER NOT NULL DEFAULT 1", "ALTER TABLE msgs ADD COLUMN sends INTEGER NOT NULL DEFAULT 0", "ALTER TABLE records ADD COLUMN hold TEXT", "ALTER TABLE msgs ADD COLUMN hold TEXT", "ALTER TABLE media ADD COLUMN store TEXT", "ALTER TABLE students ADD COLUMN hb TEXT", "ALTER TABLE students ADD COLUMN hbcode TEXT", "ALTER TABLE media ADD COLUMN note TEXT"]) await env.DB.prepare(sql).run().catch(() => {});
       // one-time: attendance alerts (등원·지각·결석) off — the daily report already carries 출석
       // one-time: 개별수업 학원이라 등원 요일이 정해져 있지 않아요 → 모든 반 월~일, 학생별 요일은 지워요 (매일 오늘 수업에 보여요)
       // one-time: 이 학원은 개별수업만 해요 → 예전에 그룹수업으로 만들어진 반을 모두 개별수업으로
@@ -574,6 +574,8 @@ async function discPage(env, sid, date, sig) {
   return page(`<h1>${esc(st ? st.name : "")} 디스커션 녹음</h1><p>${esc(s.academy)} · ${dLabel(date)}${book ? " · " + esc(book) : ""}${ms.length ? "" : "<br>보관 기간(30일)이 지나 녹음이 지워졌어요."}</p>${items}`);
 }
 async function discBook(env, st, sid, date) {
+  const nb = await one(env, "SELECT note FROM media WHERE sid=? AND date=? AND type='audio' AND COALESCE(note,'')!='' ORDER BY at DESC LIMIT 1", sid, date);
+  if (nb && nb.note) return nb.note; // 녹음 탭에서 직접 적은 책 제목
   const c = st && st.cls ? await one(env, "SELECT id, kind FROM classes WHERE id=?", st.cls) : null;
   const log = await one(env, "SELECT today FROM lessonlog WHERE unit=? AND date=?", c && c.kind === "group" ? "c:" + c.id : "s:" + sid, date);
   return (log && log.today) || "";
@@ -1251,6 +1253,30 @@ async function api(req, env, path) {
     const sms = await setAttend(env, me, st, c, b.date, ATT[b.att] ? b.att : null, b.hold);
     return json({ ok: true, sms });
   }
+  /* ----- 디스커션 녹음 탭 ----- */
+  // 내 반 학생 목록 + 최근 30일 녹음 (올린 날·수업 날·보냄 여부)
+  if (path === "/api/disc" && M === "GET") {
+    const cls = await myClasses(env, me), ids = cls.map((c) => c.id), cn = new Map(cls.map((c) => [c.id, c.name]));
+    if (!ids.length) return json({ students: [], items: [], media: !!(env.MEDIA || env.VIDEO), bigVideo: !!env.VIDEO });
+    const ph = ids.map(() => "?").join(",");
+    const students = (await all(env, `SELECT id, name, cls FROM students WHERE active=1 AND cls IN (${ph}) ORDER BY name`, ...ids)).map((x) => ({ ...x, cname: cn.get(x.cls) || "" }));
+    const rows = await all(env, `SELECT m.id, m.sid, m.date, m.note, m.at, m.by, st.name, ${UP_DAY.replace("at/", "m.at/")} AS up FROM media m JOIN students st ON st.id=m.sid WHERE m.type='audio' AND m.at > ? AND st.cls IN (${ph}) ORDER BY m.at DESC LIMIT 200`, Date.now() - MEDIA_TTL * 1000, ...ids);
+    const ups = [...new Set(rows.map((r) => r.up))];
+    const ms = ups.length ? await all(env, `SELECT sid, date, status, err FROM msgs WHERE kind='disc' AND date IN (${ups.map(() => "?").join(",")})`, ...ups) : [];
+    const stOf = new Map(ms.map((m) => [m.sid + "|" + m.date, m]));
+    const items = [];
+    for (const r of rows) { const m = stOf.get(r.sid + "|" + r.up); items.push({ ...r, sig: await mediaSig(env, r.sid, r.date), status: m ? m.status : "", err: m ? m.err : "" }); }
+    return json({ students, items, today: today(), media: !!(env.MEDIA || env.VIDEO), bigVideo: !!env.VIDEO });
+  }
+  // 한 학생의 최근 수업 날짜와 그날 책 (녹음할 수업 고르기)
+  if (path === "/api/disc/lessons" && M === "GET") {
+    const st = await one(env, "SELECT * FROM students WHERE id=?", String(url.searchParams.get("sid") || ""));
+    if (!st || !st.cls || !(await canClass(env, me, st.cls))) return fail(403, "이 학생을 볼 수 없어요.");
+    const recs = await all(env, "SELECT date FROM records WHERE sid=? AND att IN ('in','late') ORDER BY date DESC LIMIT 12", st.id);
+    const logs = recs.length ? await all(env, `SELECT date, today FROM lessonlog WHERE unit=? AND date IN (${recs.map(() => "?").join(",")})`, "s:" + st.id, ...recs.map((r) => r.date)) : [];
+    const bk = new Map(logs.map((l) => [l.date, l.today || ""]));
+    return json({ lessons: recs.map((r) => ({ date: r.date, book: bk.get(r.date) || "" })) });
+  }
   if (path === "/api/media" && M === "POST") {
     if (!env.MEDIA) return fail(400, "사진 저장 공간이 연결되지 않았어요.");
     const sid = url.searchParams.get("sid"), date = url.searchParams.get("date");
@@ -1267,7 +1293,7 @@ async function api(req, env, path) {
     if (n.n >= 20) return fail(400, "하루에 학생당 20개까지 올릴 수 있어요.");
     const id = rand(10);
     await env.MEDIA.put("m:" + id, buf, { expirationTtl: MEDIA_TTL });
-    await run(env, "INSERT INTO media (id, sid, date, type, mime, size, by, at) VALUES (?,?,?,?,?,?,?,?)", id, st.id, date, type, mime, buf.byteLength, me.name, Date.now());
+    await run(env, "INSERT INTO media (id, sid, date, type, mime, size, by, at, note) VALUES (?,?,?,?,?,?,?,?,?)", id, st.id, date, type, mime, buf.byteLength, me.name, Date.now(), type === "audio" ? clip(url.searchParams.get("book") || "", 120) || null : null);
     // keep an unsent daily preview in step (adds the photo link)
     await syncMediaMsgs(env, type, date, st.id);
     return json({ ok: true, id, type, sig: await mediaSig(env, st.id, date) });
@@ -1296,7 +1322,7 @@ async function api(req, env, path) {
     if (path === "/api/media/abort") { await up.abort().catch(() => {}); return json({ ok: true }); }
     const obj = await up.complete((q.parts || []).map((x) => ({ partNumber: Number(x.partNumber), etag: String(x.etag) })));
     const mime = mimeFix(String(q.mime || "").split(";")[0]), id = key.slice(2), type = mediaType(mime) || "video";
-    await run(env, "INSERT INTO media (id, sid, date, type, mime, size, by, at, store) VALUES (?,?,?,?,?,?,?,?,?)", id, st.id, q.date, type, mime, obj.size, me.name, Date.now(), "r2");
+    await run(env, "INSERT INTO media (id, sid, date, type, mime, size, by, at, store, note) VALUES (?,?,?,?,?,?,?,?,?,?)", id, st.id, q.date, type, mime, obj.size, me.name, Date.now(), "r2", type === "audio" ? clip(q.book || "", 120) || null : null);
     await syncMediaMsgs(env, type, q.date, st.id);
     return json({ ok: true, id, type, sig: await mediaSig(env, st.id, q.date) });
   }

@@ -283,9 +283,9 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.76 지난 수업 녹음도 올린 날 발송";
+const APP_VER = "v11.77 디스커션 녹음 탭";
 function shell() {
-  const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
+  const tabs = [["day", "오늘 수업"], ["rec", "디스커션 녹음"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
     <div class="tabs">${tabs.map(([k, v]) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${v}</button>`).join("")}</div></div><main id="main"></main>`;
   $("#lo").onclick = async () => { await flushSaves(); logout(); };
@@ -294,7 +294,7 @@ function shell() {
   render();
 }
 // leaving 오늘 수업 (other tab, other date) first finishes any pending auto-save, so nothing typed is lost
-async function render() { await flushSaves(); ({ day: renderDay, msgs: renderMsgs, missing: renderMissing, status: renderStatus, manage: renderManage, sent: renderSent, gb: renderGb })[S.tab](); }
+async function render() { await flushSaves(); ({ day: renderDay, msgs: renderMsgs, missing: renderMissing, status: renderStatus, manage: renderManage, sent: renderSent, gb: renderGb, rec: renderRec })[S.tab](); }
 function dateBar(extra = "") {
   return `<div class="datebar"><button class="ib" data-dd="-1" aria-label="전날">‹</button><span class="d">${dlabel(S.date)}</span><button class="ib" data-dd="1" aria-label="다음날">›</button>
     <input type="date" id="dpick" value="${S.date}">${S.date !== S.today ? `<button class="btn sm" id="dtoday">오늘로</button>` : ""}<span class="sp"></span>${extra}</div>`;
@@ -647,24 +647,30 @@ function shrink(file) {
 const videoSecs = (f) => new Promise((ok) => { const v = document.createElement("video"), u = URL.createObjectURL(f); v.preload = "metadata"; v.onloadedmetadata = () => { URL.revokeObjectURL(u); ok(v.duration || 0); }; v.onerror = () => ok(0); setTimeout(() => ok(0), 4000); v.src = u; });
 const MAX_MIN = 5;
 // 큰 영상: 25MB씩 나눠 올려요 (중간에 끊겨도 그 조각만 다시)
-async function uploadBig(sid, f, label) {
+async function uploadBig(sid, f, label, date = S.date, extra = {}) {
   const call = (p, b) => api(p, b);
-  const st = await call("/api/media/start", { sid, date: S.date, mime: f.type || "video/mp4", size: f.size });
+  const st = await call("/api/media/start", { sid, date, mime: f.type || "video/mp4", size: f.size });
   const parts = [], total = Math.ceil(f.size / st.partSize);
   try {
     for (let i = 0; i < total; i++) {
       const blob = f.slice(i * st.partSize, Math.min(f.size, (i + 1) * st.partSize));
       let r, tries = 0;
       while (true) {
-        r = await fetch(`/api/media/part?sid=${sid}&date=${S.date}&id=${st.id}&uploadId=${encodeURIComponent(st.uploadId)}&n=${i + 1}`, { method: "PUT", headers: { authorization: "Bearer " + token }, body: blob }).catch(() => null);
+        r = await fetch(`/api/media/part?sid=${sid}&date=${date}&id=${st.id}&uploadId=${encodeURIComponent(st.uploadId)}&n=${i + 1}`, { method: "PUT", headers: { authorization: "Bearer " + token }, body: blob }).catch(() => null);
         if (r && r.ok) break;
         if (++tries >= 3) throw new Error("인터넷이 불안정해서 올리지 못했어요. 다시 시도해 주세요.");
       }
       parts.push(await r.json());
       toast(`${label} 올리는 중… ${Math.round(((i + 1) / total) * 100)}%`);
     }
-    return await call("/api/media/finish", { sid, date: S.date, id: st.id, uploadId: st.uploadId, parts, mime: f.type || "video/mp4" });
-  } catch (e) { call("/api/media/abort", { sid, date: S.date, id: st.id, uploadId: st.uploadId }).catch(() => {}); throw e; }
+    return await call("/api/media/finish", { sid, date, id: st.id, uploadId: st.uploadId, parts, mime: f.type || "video/mp4", ...extra });
+  } catch (e) { call("/api/media/abort", { sid, date, id: st.id, uploadId: st.uploadId }).catch(() => {}); throw e; }
+}
+// 휴대폰 녹음 파일은 종류 표시가 비어 있을 때가 있어서 확장자로 맞춰요
+function audioFix(f) {
+  if (f.type && f.type !== "application/octet-stream") return f;
+  const ext = (f.name.split(".").pop() || "").toLowerCase(), t = { m4a: "audio/mp4", mp3: "audio/mpeg", wav: "audio/wav", aac: "audio/aac", amr: "audio/amr", "3gp": "audio/3gpp", ogg: "audio/ogg" }[ext];
+  return t ? new File([f], f.name, { type: t }) : f;
 }
 async function uploadMedia(c, sid, files) {
   const st = c.students.find((x) => x.id === sid);
@@ -672,7 +678,7 @@ async function uploadMedia(c, sid, files) {
   let au = 0;
   for (let f of files) {
     // 휴대폰 녹음 파일은 종류 표시가 비어 있을 때가 있어서 확장자로 맞춰요
-    if (!f.type || f.type === "application/octet-stream") { const ext = (f.name.split(".").pop() || "").toLowerCase(), t = { m4a: "audio/mp4", mp3: "audio/mpeg", wav: "audio/wav", aac: "audio/aac", amr: "audio/amr", "3gp": "audio/3gpp", ogg: "audio/ogg" }[ext]; if (t) f = new File([f], f.name, { type: t }); }
+    f = audioFix(f);
     const isAud = f.type.startsWith("audio/");
     if (isAud) {
       if (f.size > 20 * 1024 * 1024 && S.day.bigVideo) { try { const d = await uploadBig(sid, f, `(${n + 1}/${files.length}) 녹음`); st.media = [...(st.media || []), { id: d.id, type: d.type }]; st.mediaSig = d.sig; n++; au++; } catch (e) { toast(e.message); } continue; }
@@ -1299,6 +1305,86 @@ function gbDoc(g) {
 }
 // 화면 미리보기: PDF 한 페이지처럼 여백과 이중 테두리를 둘러서 보여 줘요
 const gbFrame = (html) => `<div style="background:#fff;padding:${GB_M[0]}px ${GB_M[1]}px ${GB_M[2]}px;position:relative;width:794px;box-sizing:border-box"><div style="position:absolute;inset:16px;border:1.2px solid ${GBC.gold};pointer-events:none"></div><div style="position:absolute;inset:21px;border:.6px solid ${GBC.green};opacity:.5;pointer-events:none"></div>${html}</div>`;
+/* ---------------- 디스커션 녹음 ---------------- */
+// 녹음만 올리는 곳: 학생 → 녹음한 수업 날짜 → 책 → 파일. 수업한 날이 지나서 올려도 돼요 (안내는 올린 날 저녁에 나가요)
+async function renderRec(reload = true) {
+  const m = $("#main");
+  let d = S.recD;
+  if (reload || !d) {
+    if (!d) m.innerHTML = `<p class="empty">불러오는 중…</p>`;
+    try { d = S.recD = await api("/api/disc"); } catch (e) { m.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  }
+  const R = (S.rec = S.rec || { sid: "", date: "", book: "", bookEdited: false, lessons: [], q: "" });
+  if (R.sid && !d.students.some((x) => x.id === R.sid)) Object.assign(R, { sid: "", date: "", book: "", lessons: [] });
+  const md = (x) => `${+x.slice(5, 7)}/${+x.slice(8)}`;
+  const stu = d.students.find((x) => x.id === R.sid);
+  const hits = R.q.trim() ? d.students.filter((x) => x.name.replace(/\s/g, "").includes(R.q.replace(/\s/g, ""))).slice(0, 12) : [];
+  const stTag = (it) => it.status === "sent" ? `<span class="tag" style="background:var(--go-bg,#dff1e5);color:var(--go)">보냄</span>`
+    : it.status === "failed" ? `<span class="tag" style="background:#fadcda;color:#a3221d" title="${esc(it.err || "")}">실패</span>`
+    : it.status === "draft" ? `<span class="tag">${it.up === d.today ? "오늘 저녁 발송" : "보내기 전"}</span>`
+    : `<span class="tag">${it.up === d.today ? "오늘 저녁 발송" : "안내 없음"}</span>`;
+  m.innerHTML = `
+    ${d.media ? "" : `<div class="info warn">녹음 저장 공간이 연결되지 않았어요. 원장님께 알려 주세요.</div>`}
+    <div class="info">10~12번 수업에 한 번 하는 1:1 디스커션 녹음을 올리는 곳이에요. 수업한 날이 지나서 올려도 돼요. <b>올린 날 저녁 ${esc((S.settings && S.settings.sendTime) || "20:30")}</b>에 학부모님께 '디스커션 녹음 안내'가 따로 가요(수업 날짜와 책 제목이 들어가요).</div>
+    <div class="sec" id="recbox">
+      <h3 style="margin:0 0 8px">1. 학생</h3>
+      ${stu ? `<div class="bar" style="margin:0"><span class="tag" style="font-size:15px;padding:6px 12px"><b>${esc(stu.name)}</b> · ${esc(stu.cname)}</span><button class="btn sm" id="rchg">다른 학생</button></div>`
+        : `<input id="rq" type="search" placeholder="학생 이름 두세 글자" value="${esc(R.q)}" style="width:100%;max-width:340px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px">
+           <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${hits.map((x) => `<button class="btn" data-rsid="${x.id}">${esc(x.name)} <small style="color:var(--mute)">${esc(x.cname)}</small></button>`).join("") || (R.q.trim() ? `<span class="mini">맞는 학생이 없어요.</span>` : "")}</div>`}
+      ${stu ? `
+      <h3 style="margin:18px 0 8px">2. 녹음한 수업 날짜</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${R.lessons.map((l) => `<button class="btn ${R.date === l.date ? "dark" : ""}" data-rdate="${l.date}">${md(l.date)} (${DOW[new Date(l.date).getDay()]})${l.book ? ` · <small>${esc(l.book.slice(0, 24))}</small>` : ""}</button>`).join("") || `<span class="mini">최근 수업 기록이 없어요. 아래에서 날짜를 골라 주세요.</span>`}</div>
+      <div class="bar" style="margin:8px 0 0"><span class="mini">다른 날:</span><input type="date" id="rdpick" value="${R.date || d.today}" max="${d.today}"></div>
+      <h3 style="margin:18px 0 8px">3. 함께 읽은 책</h3>
+      <input id="rbook" value="${esc(R.book)}" placeholder="예: Holes (Ch16-20)" style="width:100%;max-width:440px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px">
+      <p class="mini" style="margin:6px 0 0">그날 오늘진도가 자동으로 들어가요. 다르면 고쳐 주세요.</p>
+      <h3 style="margin:18px 0 8px">4. 녹음 파일</h3>
+      <label class="btn dark" style="display:inline-flex;align-items:center;gap:6px;${R.date ? "" : "opacity:.5;pointer-events:none"}">🎙 녹음 파일 골라 올리기<input type="file" id="rfile" accept="audio/*,.m4a,.mp3,.wav,.aac" hidden></label>
+      ${R.date ? "" : `<span class="mini" style="margin-left:8px">먼저 수업 날짜를 골라 주세요.</span>`}` : ""}
+    </div>
+    <div class="sec"><h3 style="margin:0 0 10px">최근 30일 올린 녹음 ${d.items.length ? d.items.length + "개" : ""}</h3>
+      ${d.items.length ? d.items.map((it) => `<div class="msg" style="padding:12px"><div class="h" style="flex-wrap:wrap;gap:6px"><b>${esc(it.name)}</b><span class="mini">수업 ${md(it.date)} · 올린 날 ${md(it.up)} · ${esc(it.by || "")}${it.note ? " · " + esc(it.note) : ""}</span><span class="sp"></span>${stTag(it)}<button class="btn sm" data-rdel="${it.id}">지우기</button></div>
+        <audio src="/m/${it.id}?t=${it.sig}" controls preload="none" style="width:100%;margin-top:8px"></audio></div>`).join("") : `<p class="empty">아직 올린 녹음이 없어요.</p>`}
+    </div>`;
+  const q = $("#rq"); if (q) { q.oninput = () => { R.q = q.value; const pos = q.selectionStart; renderRecSoon(pos); }; }
+  $$("[data-rsid]").forEach((b) => (b.onclick = async () => {
+    Object.assign(R, { sid: b.dataset.rsid, date: "", book: "", bookEdited: false, lessons: [], q: "" });
+    try { R.lessons = (await api(`/api/disc/lessons?sid=${R.sid}`)).lessons; } catch (e) { toast(e.message); }
+    if (R.lessons[0]) { R.date = R.lessons[0].date; R.book = R.lessons[0].book; }
+    renderRec(false);
+  }));
+  const ch = $("#rchg"); if (ch) ch.onclick = () => { Object.assign(R, { sid: "", date: "", book: "", lessons: [] }); renderRec(false); };
+  $$("[data-rdate]").forEach((b) => (b.onclick = () => { R.date = b.dataset.rdate; if (!R.bookEdited) R.book = (R.lessons.find((l) => l.date === R.date) || {}).book || ""; renderRec(false); }));
+  const dp = $("#rdpick"); if (dp) dp.onchange = () => { if (dp.value) { R.date = dp.value; if (!R.bookEdited) R.book = (R.lessons.find((l) => l.date === R.date) || {}).book || ""; renderRec(false); } };
+  const bk = $("#rbook"); if (bk) bk.oninput = () => { R.book = bk.value; R.bookEdited = true; };
+  const fi = $("#rfile"); if (fi) fi.onchange = async () => {
+    const f = audioFix(fi.files[0]); fi.value = "";
+    if (!f) return;
+    if (!f.type.startsWith("audio/")) { toast("녹음 파일(m4a, mp3 등)만 올릴 수 있어요."); return; }
+    const big = f.size > 20 * 1024 * 1024;
+    if (big && !d.bigVideo) { toast("녹음은 20MB(약 20분)까지 올릴 수 있어요."); return; }
+    const book = R.book.trim();
+    try {
+      if (big) await uploadBig(R.sid, f, "녹음", R.date, { book });
+      else {
+        toast("녹음 올리는 중…");
+        const r = await fetch(`/api/media?sid=${R.sid}&date=${R.date}&book=${encodeURIComponent(book)}`, { method: "POST", headers: { "content-type": f.type, authorization: "Bearer " + token }, body: f });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "올리지 못했어요.");
+      }
+      toast(`${stu.name} 녹음을 올렸어요. 오늘 저녁 학부모님께 '디스커션 녹음' 안내가 가요.`);
+      Object.assign(R, { sid: "", date: "", book: "", bookEdited: false, lessons: [] });
+      renderRec();
+    } catch (e) { toast(e.message); }
+  };
+  $$("[data-rdel]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("이 녹음을 지울까요? 아직 안 보낸 안내도 함께 사라져요.")) return;
+    try { await api("/api/media/delete", { id: b.dataset.rdel }); toast("지웠어요"); renderRec(); } catch (e) { toast(e.message); }
+  }));
+}
+// 이름 검색: 칠 때마다 다시 그리되 입력 칸 포커스는 유지
+let recT = null;
+function renderRecSoon(pos) { clearTimeout(recT); recT = setTimeout(async () => { await renderRec(false); const q = $("#rq"); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch {} } }, 250); }
 async function renderGb() {
   const m = $("#main");
   if (GB.cur) return gbEditor();
