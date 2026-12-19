@@ -283,7 +283,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.75 디스커션 녹음 안내";
+const APP_VER = "v11.76 지난 수업 녹음도 올린 날 발송";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -695,7 +695,8 @@ async function uploadMedia(c, sid, files) {
   }
   const box = document.querySelector(`[data-thumbs="${sid}"]`); if (box) box.innerHTML = mediaThumbs(st);
   const lab = document.querySelector(`[data-up="${sid}"]`); if (lab) lab.parentElement.firstChild.textContent = `사진·영상·녹음 ${st.media.length || ""}`;
-  if (n) toast(au === n ? `녹음을 올렸어요. 저녁에 학부모님께 '디스커션 녹음' 안내가 따로 가요.` : au ? `${n}개 올렸어요. 녹음은 '디스커션 녹음' 안내로 따로 가요.` : `${n}개 올렸어요. 학부모 메시지에 "사진 보기" 링크가 들어가요.`);
+  const auWhen = S.date !== S.today ? `오늘 저녁 학부모님께 '디스커션 녹음' 안내가 따로 가요 (수업 날짜 ${+S.date.slice(5, 7)}/${+S.date.slice(8)}로 안내돼요).` : `저녁에 학부모님께 '디스커션 녹음' 안내가 따로 가요.`;
+  if (n) toast(au === n ? `녹음을 올렸어요. ${auWhen}` : au ? `${n}개 올렸어요. 녹음은 '디스커션 녹음' 안내로 따로 가요.` : `${n}개 올렸어요. 학부모 메시지에 "사진 보기" 링크가 들어가요.`);
 }
 function classCard(c) {
   const done = c.students.filter((s) => s.rec).length;

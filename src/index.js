@@ -877,16 +877,21 @@ async function wwarnFor(env, s, st, date) {
     "집계 기간": `${md(shown[0].date)}~${md(date)}`, "기간": `${md(shown[0].date)}~${md(date)}`,
   });
 }
+// 녹음을 올린 날(한국 시간) — 디스커션 안내는 '수업한 날'이 아니라 '녹음을 올린 날' 저녁에 나가요
+const UP_DAY = "date(at/1000 + 32400, 'unixepoch')";
 // 사진·녹음을 올리거나 지우면 아직 안 보낸 미리보기를 맞춰요. 녹음은 미리보기 시간이 지났으면 디스커션 안내를 바로 만들어 둬요
-async function syncMediaMsgs(env, type, date, sid) {
+async function syncMediaMsgs(env, type, date, sid, at) {
   if (type === "audio") {
+    date = at ? new Date(at + 9 * 3600e3).toISOString().slice(0, 10) : today(); // 녹음 안내는 올린 날 기준
     if ((await getConf(env, `composed:disc:${date}`)) || (await one(env, "SELECT 1 AS x FROM msgs WHERE kind='disc' AND date=? AND sid=?", date, sid))) await compose(env, "disc", date, { only: new Set([sid]) });
   } else if (await getConf(env, `composed:daily:${date}`)) await compose(env, "daily", date, { only: new Set([sid]) });
 }
-// 디스커션 녹음 안내: 그날 그 학생에게 녹음(audio)을 올렸을 때만 만들어요
-async function discFor(env, s, st, date) {
-  const n = await one(env, "SELECT COUNT(*) AS n FROM media WHERE sid=? AND date=? AND type='audio'", st.id, date);
-  if (!n || !n.n) return null;
+// 디스커션 녹음 안내: 그날(date) 그 학생 녹음을 올렸을 때만 만들어요.
+// 수업한 날이 지나서 올려도(날짜 바를 수업한 날로 옮겨 올림) 올린 날 저녁에 나가고, 안내에는 수업한 날짜·그날 책이 들어가요.
+async function discFor(env, s, st, upDay) {
+  const m = await one(env, `SELECT MAX(date) AS d FROM media WHERE sid=? AND type='audio' AND ${UP_DAY}=?`, st.id, upDay);
+  if (!m || !m.d) return null;
+  const date = m.d;
   const c = st.cls ? await one(env, "SELECT name FROM classes WHERE id=?", st.cls) : null;
   const base = { "학원": s.academy, "학생명": st.name }, code = await discCode(env, st.id, date);
   return out(s, "disc", {
@@ -968,7 +973,7 @@ async function compose(env, kind, date, opt = {}) {
   const s = await settings(env);
   if (s.channel === "ata") await syncAta(env, s);
   const [from, to] = await rangeOf(env, kind, date, s);
-  const sts = kind === "disc" ? await all(env, "SELECT * FROM students WHERE active=1 AND id IN (SELECT DISTINCT sid FROM media WHERE date=? AND type='audio')", date)
+  const sts = kind === "disc" ? await all(env, `SELECT * FROM students WHERE active=1 AND (id IN (SELECT DISTINCT sid FROM media WHERE type='audio' AND ${UP_DAY}=?) OR id IN (SELECT sid FROM msgs WHERE kind='disc' AND date=?))`, date, date)
     : await all(env, "SELECT * FROM students WHERE active=1 AND id IN (SELECT DISTINCT sid FROM records WHERE date>=? AND date<=?)", from, to);
   const have = new Map((await all(env, "SELECT id, sid, edited, status, style, hold FROM msgs WHERE kind=? AND date=?", kind, date)).map((m) => [m.sid, m]));
   const recs = kind === "weekly" && s.weeklySkipDay ? [] : await all(env, "SELECT sid, cls, hold, att, hwprev, note, part, focus, tests, skills, writing FROM records WHERE date=?", date);
@@ -1301,7 +1306,7 @@ async function api(req, env, path) {
     if (m.store === "r2") { if (env.VIDEO) await env.VIDEO.delete("m/" + m.id); }
     else if (env.MEDIA) await env.MEDIA.delete("m:" + m.id);
     await run(env, "DELETE FROM media WHERE id=?", m.id);
-    await syncMediaMsgs(env, m.type, m.date, m.sid);
+    await syncMediaMsgs(env, m.type, m.date, m.sid, m.at);
     return json({ ok: true });
   }
   if (path === "/api/unitprog") {
