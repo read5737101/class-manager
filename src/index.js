@@ -83,6 +83,7 @@ const DEFAULTS = {
     missing: "{학원}입니다.\n{학생명} 어머님, 숙제 안내드려요. ({날짜})\n\n지난 숙제: {지난 숙제 내용}\n확인 결과: {지난 숙제 결과}\n\n다음 수업 전까지 꼭 해 올 수 있도록 집에서 한 번 챙겨 주세요.\n오늘 숙제: {숙제}",
     warn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 숙제를 {누적 횟수}번 해 오지 못했어요.\n({누적 날짜})\n\n집에서 숙제 습관을 한 번 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 편하게 연락 주세요.",
     wwarn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 {기준 수업}번 수업 중 라이팅을 {누적 횟수}번 완성하지 못하고 갔어요.\n({누적 날짜})\n\n집에서도 라이팅을 끝까지 마무리하는 습관을 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 언제든 편하게 연락 주세요.",
+    disc: "{학원}입니다.\n{학생명} 학생의 디스커션 녹음을 보내 드려요. ({날짜})\n\n함께 읽은 책: {책}\n녹음 듣기: {녹음 주소}\n\n녹음은 30일 동안 들으실 수 있어요.",
     weekly: "{학원}입니다.\n{인사}\n\n[{학생명} 주간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n라이팅: {라이팅 완성}\n이번 주 읽은 책:\n{진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
     monthly: "{학원}입니다.\n{인사}\n\n[{학생명} 월간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n이번 달 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
   },
@@ -551,11 +552,31 @@ const PART = 25 * 1024 * 1024, VIDEO_MAX = 1024 * 1024 * 1024;
 async function mediaSig(env, sid, date) {
   return hex(await crypto.subtle.sign("HMAC", await hkey(env), enc.encode("media:" + sid + ":" + date))).slice(0, 24);
 }
+// 사진·영상·녹음 구분. 아이폰 음성 메모(audio/x-m4a)는 어디서나 재생되게 audio/mp4로 저장해요
+const mimeFix = (m) => (m === "audio/x-m4a" || m === "audio/m4a" ? "audio/mp4" : m);
+const mediaType = (m) => (m.startsWith("video/") ? "video" : m.startsWith("image/") ? "image" : m.startsWith("audio/") ? "audio" : null);
 async function photoLink(env, s, sid, date) {
   if ((!env.MEDIA && !env.VIDEO) || !s.baseUrl) return "";
-  const n = await one(env, "SELECT COUNT(*) AS n FROM media WHERE sid=? AND date=?", sid, date);
+  const n = await one(env, "SELECT COUNT(*) AS n FROM media WHERE sid=? AND date=? AND COALESCE(type,'')!='audio'", sid, date);
   if (!n || !n.n) return "";
   return `${s.baseUrl}/p/${sid}.${date}.${await mediaSig(env, sid, date)}`;
+}
+// 디스커션 녹음: 사진과 따로, 녹음만 모아 보여 주는 페이지 {baseUrl}/r/{학생}.{날짜}.{서명} (알림톡 버튼: /r/#{녹음코드})
+async function discCode(env, sid, date) { return `${sid}.${date}.${await mediaSig(env, sid, date)}`; }
+async function discPage(env, sid, date, sig) {
+  const page = (body, st = 200) => new Response(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>디스커션 녹음</title><style>${PAGE_CSS}audio{display:block;width:100%;margin:14px 0 4px}figure{padding:16px 16px 4px}figcaption{font-weight:700;font-size:15px}</style></head><body><main>${body}</main></body></html>`, { status: st, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, max-age=60" } });
+  if (!isDate(date) || sig !== (await mediaSig(env, sid, date))) return page("<h1>열 수 없는 링크예요</h1><p>주소가 바뀌었거나 잘못됐어요. 학원에 문의해 주세요.</p>", 404);
+  const st = await one(env, "SELECT name, cls FROM students WHERE id=?", sid), s = await settings(env);
+  const esc = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const ms = await all(env, "SELECT id FROM media WHERE sid=? AND date=? AND type='audio' ORDER BY at", sid, date);
+  const book = await discBook(env, st, sid, date);
+  const items = ms.map((m, i) => { const src = `/m/${m.id}?t=${sig}`; return `<figure><figcaption>녹음${ms.length > 1 ? " " + (i + 1) : ""}</figcaption><audio src="${src}" controls preload="metadata"></audio><a class="dl" href="${src}" download>녹음 저장하기</a></figure>`; }).join("");
+  return page(`<h1>${esc(st ? st.name : "")} 디스커션 녹음</h1><p>${esc(s.academy)} · ${dLabel(date)}${book ? " · " + esc(book) : ""}${ms.length ? "" : "<br>보관 기간(30일)이 지나 녹음이 지워졌어요."}</p>${items}`);
+}
+async function discBook(env, st, sid, date) {
+  const c = st && st.cls ? await one(env, "SELECT id, kind FROM classes WHERE id=?", st.cls) : null;
+  const log = await one(env, "SELECT today FROM lessonlog WHERE unit=? AND date=?", c && c.kind === "group" ? "c:" + c.id : "s:" + sid, date);
+  return (log && log.today) || "";
 }
 const VID_JS = '<script>(function(){function go(v){var u=v.getAttribute("src"),n=v.parentNode.querySelector(".nt");function msg(t){if(!n){n=document.createElement("p");n.className="nt";n.style.cssText="padding:8px 12px;margin:0;font-size:13px";v.parentNode.insertBefore(n,v.nextSibling)}n.textContent=t}var done=false;function blobPlay(){if(done)return;done=true;msg("영상을 내려받아 재생하는 중이에요… 잠시만 기다려 주세요.");fetch(u).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){v.src=URL.createObjectURL(new Blob([b],{type:b.type||"video/mp4"}));v.load();msg("");}).catch(function(){msg("재생이 안 되면 아래 \'영상 저장하기\'를 눌러 저장한 뒤 갤러리에서 보세요.")})}var t=setTimeout(function(){if(v.readyState<2)blobPlay()},9000);v.addEventListener("loadeddata",function(){clearTimeout(t)});v.addEventListener("error",function(){clearTimeout(t);blobPlay()});}document.querySelectorAll("video").forEach(go)})()</script>';
 const PAGE_CSS = "body{margin:0;background:#F6F4EF;color:#1C2433;font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}main{max-width:720px;margin:0 auto;padding:24px 16px 48px}h1{font-size:22px;margin:0 0 4px;letter-spacing:-.02em}p{color:#7C8494;margin:0 0 18px;font-size:14px}figure{margin:0 0 14px;background:#fff;border:1px solid #E3DFD5;border-radius:16px;overflow:hidden}img,video{display:block;width:100%;height:auto;background:#000}a.dl{display:block;text-align:center;padding:10px;font-size:14px;color:#1F7A5C;font-weight:600;text-decoration:none}";
@@ -563,7 +584,7 @@ async function photoPage(env, sid, date, sig) {
   const page = (body, st = 200) => new Response(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>오늘 수업 사진</title><style>${PAGE_CSS}</style></head><body><main>${body}</main></body></html>`, { status: st, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, max-age=60" } });
   if (!isDate(date) || sig !== (await mediaSig(env, sid, date))) return page("<h1>열 수 없는 링크예요</h1><p>주소가 바뀌었거나 잘못됐어요. 학원에 문의해 주세요.</p>", 404);
   const st = await one(env, "SELECT name FROM students WHERE id=?", sid), s = await settings(env);
-  const ms = await all(env, "SELECT id, type FROM media WHERE sid=? AND date=? ORDER BY at", sid, date);
+  const ms = await all(env, "SELECT id, type FROM media WHERE sid=? AND date=? AND COALESCE(type,'')!='audio' ORDER BY at", sid, date);
   const items = ms.map((m) => { const src = `/m/${m.id}?t=${sig}`; return m.type === "video" ? `<figure><video src="${src}" controls playsinline preload="metadata"></video><a class="dl" href="${src}" download>영상 저장하기</a></figure>` : `<figure><img src="${src}" alt="수업 사진" loading="lazy"><a class="dl" href="${src}" download>사진 저장하기</a></figure>`; }).join("");
   const esc = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   return page(`<h1>${esc(st ? st.name : "")} 오늘 수업</h1><p>${esc(s.academy)} · ${dLabel(date)}${ms.length ? "" : " · 사진 보관 기간(30일)이 지나 지워졌어요."}</p>${items}${VID_JS}`);
@@ -574,7 +595,7 @@ async function galleryPage(env, sid, sig) {
   const page = (body, st = 200) => new Response(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>수업 사진·영상</title><style>${PAGE_CSS}h2{font-size:16px;margin:22px 0 10px;color:#4A5263}</style></head><body><main>${body}</main></body></html>`, { status: st, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, max-age=60" } });
   if (sig !== (await gallerySig(env, sid))) return page("<h1>열 수 없는 링크예요</h1><p>주소가 바뀌었거나 잘못됐어요. 학원에 문의해 주세요.</p>", 404);
   const st = await one(env, "SELECT name FROM students WHERE id=?", sid), s = await settings(env);
-  const ms = await all(env, "SELECT id, type, date FROM media WHERE sid=? AND at > ? ORDER BY date DESC, at", sid, Date.now() - MEDIA_TTL * 1000);
+  const ms = await all(env, "SELECT id, type, date FROM media WHERE sid=? AND at > ? AND COALESCE(type,'')!='audio' ORDER BY date DESC, at", sid, Date.now() - MEDIA_TTL * 1000);
   const esc = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   let body = "", last = "";
   for (const m of ms) {
@@ -662,7 +683,7 @@ async function mediaFile(env, req, id, sig) {
 
 /* ---------- kakao 알림톡 ---------- */
 // The approved template's #{변수} are filled from the same values the 문자 version uses.
-const ATA_KINDS = ["daily", "missing", "warn", "wwarn", "weekly", "monthly", "att_in", "att_late", "att_out"];
+const ATA_KINDS = ["daily", "missing", "warn", "wwarn", "disc", "weekly", "monthly", "att_in", "att_late", "att_out"];
 const ALIAS = {
   "이름": "학생명", "학생": "학생명", "학생이름": "학생명", "원생명": "학생명", "자녀명": "학생명", "학원명": "학원", "학원이름": "학원",
   "수업내용": "오늘할일", "오늘수업": "오늘할일", "배운내용": "오늘할일", "진도내용": "오늘할일", "오늘배운내용": "오늘할일",
@@ -670,6 +691,7 @@ const ALIAS = {
   "한마디": "선생님한마디", "선생님코멘트": "선생님한마디", "출결": "출석", "출석여부": "출석", "일자": "날짜", "수업일": "날짜",
   "시간": "현재시각", "도착시간": "현재시각", "반이름": "반", "클래스": "반", "횟수": "누적횟수", "미제출횟수": "누적횟수", "사진": "사진링크", "사진보기": "사진링크", "링크": "사진주소", "사진url": "사진주소",
   "오늘진도": "수업진도", "오늘의수업진도": "수업진도", "학습": "학습내용", "오늘학습내용": "학습내용", "수업활동": "학습내용",
+  "녹음": "녹음주소", "녹음링크": "녹음주소", "녹음보기": "녹음주소", "녹음url": "녹음주소", "책제목": "책", "도서": "책", "도서명": "책", "읽은책": "책", "함께읽은책": "책", "디스커션책": "책", "수업날짜": "날짜",
   "오늘학습": "수업진도", "학습성취": "선생님한마디", "다음학습": "다음수업",
   "학원전화": "학원연락처", "학원전화번호": "학원연락처", "학원번호": "학원연락처", "연락처": "학원연락처", "전화번호": "학원연락처", "문의": "학원연락처", "문의전화": "학원연락처", "대표번호": "학원연락처", "전달사항": "선생님한마디", "선생님전달사항": "선생님한마디", "특이사항": "선생님한마디", "숙제안내": "숙제", "숙제내용": "숙제",
 };
@@ -855,6 +877,24 @@ async function wwarnFor(env, s, st, date) {
     "집계 기간": `${md(shown[0].date)}~${md(date)}`, "기간": `${md(shown[0].date)}~${md(date)}`,
   });
 }
+// 사진·녹음을 올리거나 지우면 아직 안 보낸 미리보기를 맞춰요. 녹음은 미리보기 시간이 지났으면 디스커션 안내를 바로 만들어 둬요
+async function syncMediaMsgs(env, type, date, sid) {
+  if (type === "audio") {
+    if ((await getConf(env, `composed:disc:${date}`)) || (await one(env, "SELECT 1 AS x FROM msgs WHERE kind='disc' AND date=? AND sid=?", date, sid))) await compose(env, "disc", date, { only: new Set([sid]) });
+  } else if (await getConf(env, `composed:daily:${date}`)) await compose(env, "daily", date, { only: new Set([sid]) });
+}
+// 디스커션 녹음 안내: 그날 그 학생에게 녹음(audio)을 올렸을 때만 만들어요
+async function discFor(env, s, st, date) {
+  const n = await one(env, "SELECT COUNT(*) AS n FROM media WHERE sid=? AND date=? AND type='audio'", st.id, date);
+  if (!n || !n.n) return null;
+  const c = st.cls ? await one(env, "SELECT name FROM classes WHERE id=?", st.cls) : null;
+  const base = { "학원": s.academy, "학생명": st.name }, code = await discCode(env, st.id, date);
+  return out(s, "disc", {
+    ...base, "반": c ? c.name : "", "날짜": dLabel(date), "책": await discBook(env, st, st.id, date),
+    "인사": fill(pick(s.phr.greet, st.id + date + "greet"), base), "마무리": fill(pick(s.phr.close, st.id + date + "close"), base),
+    "녹음 주소": s.baseUrl ? `${s.baseUrl}/r/${code}` : "", "녹음코드": code,
+  });
+}
 async function periodFor(env, s, st, from, to, kind) {
   const rs = await all(env, "SELECT * FROM records WHERE sid=? AND date>=? AND date<=? ORDER BY date", st.id, from, to);
   if (!rs.length) return null;
@@ -902,7 +942,7 @@ async function periodFor(env, s, st, from, to, kind) {
     "주간 다음 계획": [...logs].reverse().map((l) => l.next).find(Boolean) || "",
   });
 }
-const SUBJECT = { daily: "오늘 수업 안내", missing: "숙제 안내", warn: "숙제 누적 안내", wwarn: "라이팅 안내", weekly: "주간 리포트", monthly: "월간 리포트" };
+const SUBJECT = { daily: "오늘 수업 안내", missing: "숙제 안내", warn: "숙제 누적 안내", wwarn: "라이팅 안내", disc: "디스커션 녹음 안내", weekly: "주간 리포트", monthly: "월간 리포트" };
 // 기본 기간: 주간은 그 주 월요일~(기준일 또는 전날). 월요일처럼 그 주가 비면 지난주 월~일.
 // 월간은 그달 1일~기준일. 1~7일처럼 달 초면 지난달 전체.
 function rangeFor(kind, date, s) {
@@ -928,7 +968,8 @@ async function compose(env, kind, date, opt = {}) {
   const s = await settings(env);
   if (s.channel === "ata") await syncAta(env, s);
   const [from, to] = await rangeOf(env, kind, date, s);
-  const sts = await all(env, "SELECT * FROM students WHERE active=1 AND id IN (SELECT DISTINCT sid FROM records WHERE date>=? AND date<=?)", from, to);
+  const sts = kind === "disc" ? await all(env, "SELECT * FROM students WHERE active=1 AND id IN (SELECT DISTINCT sid FROM media WHERE date=? AND type='audio')", date)
+    : await all(env, "SELECT * FROM students WHERE active=1 AND id IN (SELECT DISTINCT sid FROM records WHERE date>=? AND date<=?)", from, to);
   const have = new Map((await all(env, "SELECT id, sid, edited, status, style, hold FROM msgs WHERE kind=? AND date=?", kind, date)).map((m) => [m.sid, m]));
   const recs = kind === "weekly" && s.weeklySkipDay ? [] : await all(env, "SELECT sid, cls, hold, att, hwprev, note, part, focus, tests, skills, writing FROM records WHERE date=?", date);
   const holds = new Map(recs.map((r) => [r.sid, effHold(r)]));
@@ -956,10 +997,10 @@ async function compose(env, kind, date, opt = {}) {
     if (m && (m.status === "sent" || m.status === "deleted" || (m.edited && !opt.force))) continue;
     if (m && opt.onlyNew) continue;
     const style = (m && m.style) || opt.style || s.style || "basic", sx = { ...s, _style: style };
-    const res = kind === "warn" ? await warnFor(env, sx, st, date) : kind === "wwarn" ? await wwarnFor(env, sx, st, date) : kind === "daily" || kind === "missing" ? await dailyFor(env, sx, st, date, kind) : await periodFor(env, sx, st, from, to, kind);
+    const res = kind === "disc" ? await discFor(env, sx, st, date) : kind === "warn" ? await warnFor(env, sx, st, date) : kind === "wwarn" ? await wwarnFor(env, sx, st, date) : kind === "daily" || kind === "missing" ? await dailyFor(env, sx, st, date, kind) : await periodFor(env, sx, st, from, to, kind);
     const text = res && res.text, vars = res && res.vars ? JSON.stringify(res.vars) : null, ata = res ? res.ata : null;
     if (!text) { if (m && m.status !== "sent" && !m.edited) stmts.push(env.DB.prepare("DELETE FROM msgs WHERE id=?").bind(m.id)); continue; }
-    const hold = holds.get(st.id) || null;
+    const hold = kind === "disc" ? null : holds.get(st.id) || null;
     // held → not checked (no auto-send); hold just removed → checked again
     if (m) stmts.push(env.DB.prepare("UPDATE msgs SET text=?, vars=?, ata=?, style=?, edited=0, checked=CASE WHEN ? IS NOT NULL THEN 0 WHEN hold IS NOT NULL AND ?=0 THEN 1 ELSE checked END, hold=? WHERE id=?").bind(text, vars, ata, style, hold, (kind === "weekly" && !s.weeklyAuto) || (kind === "monthly" && !s.monthlyAuto) ? 1 : 0, hold, m.id));
     else stmts.push(env.DB.prepare("INSERT INTO msgs (id, kind, date, sid, text, vars, ata, style, hold, checked) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(rand(), kind, date, st.id, text, vars, ata, style, hold, hold || (kind === "weekly" && !s.weeklyAuto) || (kind === "monthly" && !s.monthlyAuto) ? 0 : 1));
@@ -997,6 +1038,7 @@ async function tick(env) {
   if (s.missingAuto) kinds.push("missing");
   if (s.warnOn) kinds.push("warn");
   if (s.wwOn) kinds.push("wwarn");
+  kinds.push("disc"); // 녹음을 올린 학생에게만 만들어져요
   if (s.weekly && dow(d) === Number(s.weeklyDay)) kinds.push("weekly");
   if (s.monthly && isLastDay(d)) kinds.push("monthly");
   for (const k of kinds) {
@@ -1209,9 +1251,9 @@ async function api(req, env, path) {
     const sid = url.searchParams.get("sid"), date = url.searchParams.get("date");
     const st = await one(env, "SELECT * FROM students WHERE id=?", String(sid || ""));
     if (!st || !st.cls || !isDate(date) || !(await canClass(env, me, st.cls))) return fail(403, "이 학생에게 올릴 수 없어요.");
-    const mime = (req.headers.get("content-type") || "").split(";")[0];
-    const type = mime.startsWith("video/") ? "video" : mime.startsWith("image/") ? "image" : null;
-    if (!type) return fail(400, "사진이나 영상만 올릴 수 있어요.");
+    const mime = mimeFix((req.headers.get("content-type") || "").split(";")[0]);
+    const type = mediaType(mime);
+    if (!type) return fail(400, "사진·영상·녹음 파일만 올릴 수 있어요.");
     const len = +(req.headers.get("content-length") || 0);
     if (len > MEDIA_MAX) return fail(413, "파일이 너무 커요. 영상은 20MB(1분 정도)까지 올릴 수 있어요.");
     const buf = await req.arrayBuffer();
@@ -1222,7 +1264,7 @@ async function api(req, env, path) {
     await env.MEDIA.put("m:" + id, buf, { expirationTtl: MEDIA_TTL });
     await run(env, "INSERT INTO media (id, sid, date, type, mime, size, by, at) VALUES (?,?,?,?,?,?,?,?)", id, st.id, date, type, mime, buf.byteLength, me.name, Date.now());
     // keep an unsent daily preview in step (adds the photo link)
-    if (await getConf(env, `composed:daily:${date}`)) await compose(env, "daily", date, { only: new Set([st.id]) });
+    await syncMediaMsgs(env, type, date, st.id);
     return json({ ok: true, id, type, sig: await mediaSig(env, st.id, date) });
   }
   // 큰 영상: start → part(여러 번) → finish
@@ -1234,7 +1276,7 @@ async function api(req, env, path) {
     const key = "m/" + String(q.id || "").replace(/[^a-z0-9]/gi, "");
     if (path === "/api/media/start") {
       const mime = String(q.mime || "").split(";")[0];
-      if (!mime.startsWith("video/") && !mime.startsWith("image/")) return fail(400, "사진이나 영상만 올릴 수 있어요.");
+      if (!mediaType(mime)) return fail(400, "사진·영상·녹음 파일만 올릴 수 있어요.");
       if (!(q.size > 0) || q.size > VIDEO_MAX) return fail(413, "영상이 너무 커요. 1GB(휴대폰 영상 약 5분)까지 올릴 수 있어요.");
       const n = await one(env, "SELECT COUNT(*) AS n FROM media WHERE sid=? AND date=?", st.id, q.date);
       if (n.n >= 20) return fail(400, "하루에 학생당 20개까지 올릴 수 있어요.");
@@ -1248,10 +1290,10 @@ async function api(req, env, path) {
     }
     if (path === "/api/media/abort") { await up.abort().catch(() => {}); return json({ ok: true }); }
     const obj = await up.complete((q.parts || []).map((x) => ({ partNumber: Number(x.partNumber), etag: String(x.etag) })));
-    const mime = String(q.mime || "").split(";")[0], id = key.slice(2);
-    await run(env, "INSERT INTO media (id, sid, date, type, mime, size, by, at, store) VALUES (?,?,?,?,?,?,?,?,?)", id, st.id, q.date, mime.startsWith("video/") ? "video" : "image", mime, obj.size, me.name, Date.now(), "r2");
-    if (await getConf(env, `composed:daily:${q.date}`)) await compose(env, "daily", q.date, { only: new Set([st.id]) });
-    return json({ ok: true, id, type: mime.startsWith("video/") ? "video" : "image", sig: await mediaSig(env, st.id, q.date) });
+    const mime = mimeFix(String(q.mime || "").split(";")[0]), id = key.slice(2), type = mediaType(mime) || "video";
+    await run(env, "INSERT INTO media (id, sid, date, type, mime, size, by, at, store) VALUES (?,?,?,?,?,?,?,?,?)", id, st.id, q.date, type, mime, obj.size, me.name, Date.now(), "r2");
+    await syncMediaMsgs(env, type, q.date, st.id);
+    return json({ ok: true, id, type, sig: await mediaSig(env, st.id, q.date) });
   }
   if (path === "/api/media/delete" && M === "POST") {
     const b = await body(), m = await one(env, "SELECT m.*, st.cls FROM media m JOIN students st ON st.id=m.sid WHERE m.id=?", String(b.id || ""));
@@ -1259,7 +1301,7 @@ async function api(req, env, path) {
     if (m.store === "r2") { if (env.VIDEO) await env.VIDEO.delete("m/" + m.id); }
     else if (env.MEDIA) await env.MEDIA.delete("m:" + m.id);
     await run(env, "DELETE FROM media WHERE id=?", m.id);
-    if (await getConf(env, `composed:daily:${m.date}`)) await compose(env, "daily", m.date, { only: new Set([m.sid]) });
+    await syncMediaMsgs(env, m.type, m.date, m.sid);
     return json({ ok: true });
   }
   if (path === "/api/unitprog") {
@@ -1303,7 +1345,7 @@ async function api(req, env, path) {
     }
     if (stmts.length) await env.DB.batch(stmts);
     // keep an unsent preview in step with the record
-    for (const k of ["daily", "missing", "warn", "wwarn"]) if (await hasMsgs(env, k, b.date)) await compose(env, k, b.date, { only: valid });
+    for (const k of ["daily", "missing", "warn", "wwarn", "disc"]) if (await hasMsgs(env, k, b.date)) await compose(env, k, b.date, { only: valid });
     return json({ ok: true });
   }
 
@@ -1356,7 +1398,7 @@ async function api(req, env, path) {
       dates.add(date);
     }
     for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
-    for (const d of dates) for (const k of ["daily", "missing", "warn", "wwarn"]) if (await hasMsgs(env, k, d)) await compose(env, k, d, {});
+    for (const d of dates) for (const k of ["daily", "missing", "warn", "wwarn", "disc"]) if (await hasMsgs(env, k, d)) await compose(env, k, d, {});
     return json({ ok: true, saved: rows.length - skipped.length, skipped, notes, dates: [...dates].sort() });
   }
 
@@ -1678,7 +1720,7 @@ async function api(req, env, path) {
       const notes = await syncAta(env, s); // if the lookup fails, still send with the saved text and report why
       const a = s.pfId && (b.ataStyle === "cushion" ? s.ata2 : s.ata) && (b.ataStyle === "cushion" ? s.ata2 : s.ata)[b.ataKind];
       if (!a || !a.id || !a.body) return json({ ok: false, msg: "이 메시지의 알림톡 템플릿 ID와 내용을 먼저 저장해 주세요." });
-      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "집계 기간": "11/2~11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": b.ataKind === "weekly" || b.ataKind === "monthly" ? "4회 중 3회 완성" : "완료", "라이팅 미완료 날짜": "12/3", "학원 연락처": s.academyPhone || "", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
+      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "집계 기간": "11/2~11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": b.ataKind === "weekly" || b.ataKind === "monthly" ? "4회 중 3회 완성" : "완료", "라이팅 미완료 날짜": "12/3", "학원 연락처": s.academyPhone || "", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "책": "Holes (Ch1-5)", "녹음 주소": "", "녹음코드": "sample.2026-01-01.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
       const r = ataBuild(a.body, sample, a.btn);
       const sent = await sendOne(env, b.phone, r.text, s.academy, { pfId: s.pfId, templateId: a.id, variables: r.vars });
       return json({ ...sent, vars: r.vars, notes, msg: sent.ok ? undefined : sent.msg + (notes.length ? " / 템플릿 가져오기: " + notes.join(" / ") : "") });
@@ -2027,10 +2069,13 @@ export default {
     }
     const pm = /^\/p\/([\w]+)\.(\d{4}-\d{2}-\d{2})\.([0-9a-f]+)$/.exec(url.pathname);
     if (pm) { await init(env); return photoPage(env, pm[1], pm[2], pm[3]); }
+    const rm = /^\/r\/([\w]+)\.(\d{4}-\d{2}-\d{2})\.([0-9a-f]+)$/.exec(url.pathname);
+    if (rm) { await init(env); return discPage(env, rm[1], rm[2], rm[3]); }
     const gm = /^\/g\/(\w+)\.([0-9a-f]+)$/.exec(url.pathname);
     if (gm) { await init(env); return galleryPage(env, gm[1], gm[2]); }
     // 버튼 주소의 #{사진코드}가 채워지지 않은 예전 알림톡 등: 하얀 화면 대신 이유를 알려 줘요
     if (url.pathname === "/g" || url.pathname.startsWith("/g/")) return new Response(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>수업 사진·영상</title><style>${PAGE_CSS}</style></head><body><main><h1>사진 주소가 비어 있어요</h1><p>이 알림톡 버튼에는 학생 정보가 들어 있지 않아요. 예전에 보낸 알림톡이라면 학원에서 다시 보내 드릴게요. 새로 받은 알림톡의 버튼을 눌러 주세요.</p></main></body></html>`, { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    if (url.pathname === "/r" || url.pathname.startsWith("/r/")) return new Response(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>디스커션 녹음</title><style>${PAGE_CSS}</style></head><body><main><h1>녹음 주소가 비어 있어요</h1><p>이 알림톡 버튼에 녹음 정보가 들어 있지 않아요. 학원에 문의해 주시면 다시 보내 드릴게요.</p></main></body></html>`, { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     const mm = /^\/m\/(\w+)$/.exec(url.pathname);
     if (mm) { await init(env); return mediaFile(env, req, mm[1], url.searchParams.get("t") || ""); }
     return env.ASSETS.fetch(req);

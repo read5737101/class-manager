@@ -68,6 +68,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--ink)!important}
 .thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
 .thumbs:empty{display:none}
 .th{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;background:#000;display:inline-block}
+.th.au{background:#EAF3EE;border:1.5px solid #A8D5B8;text-align:center}.th.au b{position:static;display:block;font-size:26px;line-height:44px;color:inherit}.th.au small{display:block;font-size:12px;color:#1F6B3A;font-weight:700}
 .th img,.th video{width:100%;height:100%;object-fit:cover;display:block}
 .th b{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:20px;pointer-events:none}
 .th button{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:15px;line-height:1;cursor:pointer}
@@ -178,7 +179,7 @@ function curOptions(list, val, empty, onlyCourse) {
   if (extra.length) groups.push(["기타", extra]);
   return `<option value="">${esc(empty)}</option>` + groups.map(([co, l]) => `<optgroup label="${esc(co || "모든 과정 공통")}">${l.map((x) => `<option value="${x.id}" ${x.id === val ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("");
 }
-const ATA = [["daily", "일간 리포트"], ["missing", "미제출 알림"], ["warn", "누적 알림"], ["wwarn", "라이팅 알림"], ["weekly", "주간 리포트"], ["monthly", "월간 리포트"], ["att_in", "등원 알림"], ["att_late", "지각 알림"], ["att_out", "결석·미도착 알림"]];
+const ATA = [["daily", "일간 리포트"], ["missing", "미제출 알림"], ["warn", "누적 알림"], ["wwarn", "라이팅 알림"], ["disc", "디스커션 녹음"], ["weekly", "주간 리포트"], ["monthly", "월간 리포트"], ["att_in", "등원 알림"], ["att_late", "지각 알림"], ["att_out", "결석·미도착 알림"]];
 // #{변수} names the app can fill (same list as the server, plus common aliases)
 const ATA_KNOWN = ["학원", "학생명", "반", "날짜", "출석", "오늘할일", "숙제", "다음수업", "지난숙제내용", "지난숙제결과", "선생님한마디", "인사", "마무리", "출석멘트", "숙제멘트", "주간멘트", "기간", "출석요약", "숙제완료율", "진도", "코멘트", "누적횟수", "누적날짜", "기준수업", "집계기간", "라이팅", "라이팅완성", "라이팅미완료날짜", "학원연락처", "학원전화", "학원전화번호", "학원번호", "연락처", "전화번호", "문의", "문의전화", "대표번호", "수업시간", "현재시각",
   "이름", "학생", "학생이름", "원생명", "자녀명", "학원명", "학원이름", "수업내용", "오늘수업", "배운내용", "진도내용", "오늘배운내용", "과제", "오늘숙제", "다음수업내용", "숙제결과", "숙제확인", "한마디", "선생님코멘트", "출결", "출석여부", "일자", "수업일", "시간", "도착시간", "반이름", "클래스", "횟수", "미제출횟수", "사진링크", "사진주소", "사진", "사진보기", "링크", "사진url", "학습내용", "수업진도", "오늘진도", "오늘의수업진도", "학습", "오늘학습내용", "수업활동", "전달사항", "선생님전달사항", "특이사항", "숙제안내", "숙제내용", "사진코드"];
@@ -193,6 +194,7 @@ const ATA_SUG = {
   daily: "#{학원}입니다.\n#{학생명} 학생의 오늘(#{날짜}) 수업 안내드립니다.\n\n■ 출석: #{출석}\n■ 오늘 수업: #{오늘할일}\n■ 숙제: #{숙제}\n■ 다음 수업: #{다음수업}\n■ 지난 숙제: #{지난숙제결과}\n■ 선생님 한마디: #{선생님한마디}\n■ 수업 사진: #{사진주소}",
   missing: "#{학원}입니다.\n#{학생명} 학생의 숙제 안내드립니다.\n\n■ 날짜: #{날짜}\n■ 숙제 확인: #{지난숙제결과}\n■ 숙제 내용: #{지난숙제내용}\n\n가정에서 한 번 확인 부탁드립니다.",
   warn: "#{학원}입니다.\n#{학생명} 학생의 숙제가 #{누적횟수}회 제출되지 않아 안내드립니다.\n\n■ 미제출 날짜: #{누적날짜}\n\n가정에서 숙제 확인 부탁드립니다.",
+  disc: "#{학원}입니다.\n#{학생명} 학생의 디스커션 녹음을 보내 드립니다.\n\n■ 수업 날짜: #{날짜}\n■ 함께 읽은 책: #{책}\n\n아래 [녹음 듣기] 버튼을 누르면 바로 들으실 수 있어요.\n녹음은 30일 동안 보관됩니다.\n\n문의: #{학원연락처}",
   wwarn: "#{학원}입니다.\n#{학생명} 학생이 최근 #{기준수업}회 수업 중 라이팅을 #{누적횟수}회 완성하지 못해 안내드립니다.\n\n■ 미완료 날짜: #{누적날짜}\n\n가정에서도 라이팅 마무리를 함께 챙겨 주시면 감사하겠습니다.",
   weekly: "#{학원}입니다.\n#{학생명} 학생의 주간 리포트(#{기간})입니다.\n\n■ 출석: #{출석요약}\n■ 숙제 완료율: #{숙제완료율}\n■ 라이팅: #{라이팅완성}\n■ 읽은 책:\n#{진도}\n■ 선생님 코멘트: #{코멘트}",
   monthly: "#{학원}입니다.\n#{학생명} 학생의 월간 리포트(#{기간})입니다.\n\n■ 출석: #{출석요약}\n■ 숙제 완료율: #{숙제완료율}\n■ 라이팅: #{라이팅완성}\n■ 읽은 책:\n#{진도}\n■ 선생님 코멘트: #{코멘트}",
@@ -206,7 +208,7 @@ function ataSuggest(k, st) {
   const [first, ...rest] = b.split("\n"), extra = k === "daily" ? "\n#{숙제멘트}" : k === "weekly" || k === "monthly" ? "\n#{주간멘트}" : "";
   return `${first}\n#{인사}\n${rest.join("\n")}${extra}\n\n#{마무리}`;
 }
-const KIND = { daily: "일간", missing: "미제출 알림", warn: "누적 알림", wwarn: "라이팅 알림", weekly: "주간", monthly: "월간" };
+const KIND = { daily: "일간", missing: "미제출 알림", warn: "누적 알림", wwarn: "라이팅 알림", disc: "디스커션 녹음", weekly: "주간", monthly: "월간" };
 const ST = { draft: ["대기", ""], sent: ["✓ 전송됨", "go"], failed: ["✕ 실패", "bad"] };
 // 오늘 수업 화면의 학생 이름 옆: 학부모 리포트 상태
 const hm = (t) => (t ? new Date(t).toTimeString().slice(0, 5) : "");
@@ -281,7 +283,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.74 알림톡만 보내기 기본 켜기";
+const APP_VER = "v11.75 디스커션 녹음 안내";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -607,7 +609,7 @@ function stuRow(c, s) {
       <button type="button" class="btn sm" data-note>${r.note ? "한마디 ✎" : "+ 한마디"}</button>
       <button type="button" class="btn sm" data-evt="tests">${jp(r.tests, []).length ? `점수 ${jp(r.tests, []).length} ✎` : "+ 점수"}</button>
       <button type="button" class="btn sm" data-evt="skills">${jp(r.skills, null) ? "영역 평가 ✎" : "+ 영역 평가"}</button>
-      ${S.day.media ? `<label class="btn sm" style="display:inline-flex;align-items:center;gap:4px">사진·영상${(s.media || []).length ? ` ${s.media.length}` : ""}<input type="file" accept="image/*,video/*" multiple hidden data-up="${s.id}"></label>` : ""}</div>
+      ${S.day.media ? `<label class="btn sm" style="display:inline-flex;align-items:center;gap:4px">사진·영상·녹음${(s.media || []).length ? ` ${s.media.length}` : ""}<input type="file" accept="image/*,video/*,audio/*,.m4a,.mp3,.wav,.aac" multiple hidden data-up="${s.id}"></label>` : ""}</div>
     <div class="line" style="margin-top:6px"><small>라이팅</small>${evSeg('data-ev="writing"', WRS, r.writing)}<span class="moodhint">비워 두면 완료로 봐요</span></div>
     <div class="line" style="margin-top:6px"><small>참여도</small>${evSeg('data-ev="part"', LVS, r.part)}</div>
     <div class="line" style="margin-top:6px"><small>집중도</small>${evSeg('data-ev="focus"', LVS, r.focus)}</div>
@@ -622,8 +624,9 @@ function stuRow(c, s) {
   </div>`;
 }
 function mediaThumbs(s) {
-  return (s.media || []).map((m) => { const src = `/m/${m.id}?t=${s.mediaSig}`; return `<span class="th">${m.type === "video" ? `<video src="${src}#t=0.1" muted playsinline preload="metadata"></video><b>▶</b>` : `<img src="${src}" alt="" loading="lazy">`}<button type="button" data-mdel="${m.id}" aria-label="지우기">×</button></span>`; }).join("")
-    + ((s.media || []).length ? `<button type="button" class="btn sm" data-mlink="${location.origin}/p/${s.id}.${S.date}.${s.mediaSig}">링크 복사</button>` : "");
+  return (s.media || []).map((m) => { const src = `/m/${m.id}?t=${s.mediaSig}`; return `<span class="th${m.type === "audio" ? " au" : ""}">${m.type === "audio" ? `<b title="디스커션 녹음">🎙</b><small>녹음</small>` : m.type === "video" ? `<video src="${src}#t=0.1" muted playsinline preload="metadata"></video><b>▶</b>` : `<img src="${src}" alt="" loading="lazy">`}<button type="button" data-mdel="${m.id}" aria-label="지우기">×</button></span>`; }).join("")
+    + ((s.media || []).some((m) => m.type !== "audio") ? `<button type="button" class="btn sm" data-mlink="${location.origin}/p/${s.id}.${S.date}.${s.mediaSig}">사진 링크 복사</button>` : "")
+    + ((s.media || []).some((m) => m.type === "audio") ? `<button type="button" class="btn sm" data-mlink="${location.origin}/r/${s.id}.${S.date}.${s.mediaSig}">녹음 링크 복사</button>` : "");
 }
 // photos are shrunk before upload (long side 1600px) so they load fast on parents' phones
 function shrink(file) {
@@ -658,7 +661,7 @@ async function uploadBig(sid, f, label) {
         if (++tries >= 3) throw new Error("인터넷이 불안정해서 올리지 못했어요. 다시 시도해 주세요.");
       }
       parts.push(await r.json());
-      toast(`${label} 영상 올리는 중… ${Math.round(((i + 1) / total) * 100)}%`);
+      toast(`${label} 올리는 중… ${Math.round(((i + 1) / total) * 100)}%`);
     }
     return await call("/api/media/finish", { sid, date: S.date, id: st.id, uploadId: st.uploadId, parts, mime: f.type || "video/mp4" });
   } catch (e) { call("/api/media/abort", { sid, date: S.date, id: st.id, uploadId: st.uploadId }).catch(() => {}); throw e; }
@@ -666,7 +669,15 @@ async function uploadBig(sid, f, label) {
 async function uploadMedia(c, sid, files) {
   const st = c.students.find((x) => x.id === sid);
   let n = 0;
-  for (const f of files) {
+  let au = 0;
+  for (let f of files) {
+    // 휴대폰 녹음 파일은 종류 표시가 비어 있을 때가 있어서 확장자로 맞춰요
+    if (!f.type || f.type === "application/octet-stream") { const ext = (f.name.split(".").pop() || "").toLowerCase(), t = { m4a: "audio/mp4", mp3: "audio/mpeg", wav: "audio/wav", aac: "audio/aac", amr: "audio/amr", "3gp": "audio/3gpp", ogg: "audio/ogg" }[ext]; if (t) f = new File([f], f.name, { type: t }); }
+    const isAud = f.type.startsWith("audio/");
+    if (isAud) {
+      if (f.size > 20 * 1024 * 1024 && S.day.bigVideo) { try { const d = await uploadBig(sid, f, `(${n + 1}/${files.length}) 녹음`); st.media = [...(st.media || []), { id: d.id, type: d.type }]; st.mediaSig = d.sig; n++; au++; } catch (e) { toast(e.message); } continue; }
+      if (f.size > 20 * 1024 * 1024) { toast(`${f.name}: 녹음은 20MB(약 20분)까지 올릴 수 있어요.`); continue; }
+    }
     const isVid = f.type.startsWith("video/");
     if (isVid && S.day.bigVideo) {
       const secs = await videoSecs(f);
@@ -680,11 +691,11 @@ async function uploadMedia(c, sid, files) {
     const r = await fetch(`/api/media?sid=${sid}&date=${S.date}`, { method: "POST", headers: { "content-type": blob.type || f.type, authorization: "Bearer " + token }, body: blob });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { toast(d.error || "올리지 못했어요."); continue; }
-    st.media = [...(st.media || []), { id: d.id, type: d.type }]; st.mediaSig = d.sig; n++;
+    st.media = [...(st.media || []), { id: d.id, type: d.type }]; st.mediaSig = d.sig; n++; if (d.type === "audio") au++;
   }
   const box = document.querySelector(`[data-thumbs="${sid}"]`); if (box) box.innerHTML = mediaThumbs(st);
-  const lab = document.querySelector(`[data-up="${sid}"]`); if (lab) lab.parentElement.firstChild.textContent = `사진·영상 ${st.media.length || ""}`;
-  if (n) toast(`${n}개 올렸어요. 학부모 메시지에 "사진 보기" 링크가 들어가요.`);
+  const lab = document.querySelector(`[data-up="${sid}"]`); if (lab) lab.parentElement.firstChild.textContent = `사진·영상·녹음 ${st.media.length || ""}`;
+  if (n) toast(au === n ? `녹음을 올렸어요. 저녁에 학부모님께 '디스커션 녹음' 안내가 따로 가요.` : au ? `${n}개 올렸어요. 녹음은 '디스커션 녹음' 안내로 따로 가요.` : `${n}개 올렸어요. 학부모 메시지에 "사진 보기" 링크가 들어가요.`);
 }
 function classCard(c) {
   const done = c.students.filter((s) => s.rec).length;
@@ -756,7 +767,7 @@ function bindClass(c) {
     const md = e.target.closest("[data-mdel]");
     if (md) {
       e.preventDefault();
-      if (!confirm("이 사진·영상을 지울까요?")) return;
+      if (!confirm("이 사진·영상·녹음을 지울까요?")) return;
       const sid = md.closest(".stu").dataset.sid, st = c.students.find((x) => x.id === sid);
       api("/api/media/delete", { id: md.dataset.mdel }).then(() => { st.media = st.media.filter((m) => m.id !== md.dataset.mdel); $(`[data-thumbs="${sid}"]`).innerHTML = mediaThumbs(st); toast("지웠어요"); }).catch((err) => toast(err.message));
       return;
@@ -978,8 +989,8 @@ async function renderMsgs() {
   const waitNew = rows.filter((r) => r.status !== "sent" && r.checked).length;
   const pickedRows = rows.filter((r) => r.status === "sent" && S.rs.has(r.id));
   const waiting = waitNew + pickedRows.length;
-  const when = S.kind === "daily" || S.kind === "missing" || S.kind === "warn" || S.kind === "wwarn" ? "매일" : S.kind === "weekly" ? `매주 ${DOW[s.weeklyDay]}요일` : "매달 말일";
-  const auto = S.kind === "wwarn" ? (s.wwOn !== false ? `최근 ${s.wwWindow || 12}번 수업 중 라이팅 미완료가 ${s.wwCount || 5}번 쌓인 학생의 학부모님께만 따로 보내요 (그날도 미완료일 때). 보낸 뒤에는 다시 0부터 세요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : "라이팅 알림이 꺼져 있어요. 관리 탭에서 켤 수 있어요.") : S.kind === "warn" ? (s.warnOn ? `숙제 ${s.warnPart ? "미제출·미흡" : "미제출"}이 ${s.warnCount}번 쌓인 학생의 학부모님께만 따로 보내요. 보낸 뒤에는 다시 0부터 세요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : "누적 알림이 꺼져 있어요. 관리 탭에서 켤 수 있어요.") : S.kind === "missing" ? (s.missingAuto ? `숙제를 ${s.missingPart ? "미제출·미흡" : "미제출"}로 체크한 학생의 학부모님께만 따로 보내요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : `미제출 알림 자동 발송이 꺼져 있어요. 필요할 때 "지금 미리보기 만들기"를 누른 뒤 보내세요.`) : S.kind === "monthly" ? `${when} ${s.composeTime}에 미리보기를 만들어요. ${s.monthlyAuto && s.autoSend ? s.sendTime + "에 체크된 메시지를 자동으로 보내요." : "자동으로 보내지 않아요. 보낼 학생만 체크하고 '체크된 건 지금 보내기'를 눌러 주세요."}` : S.kind === "weekly" ? `${when} ${s.composeTime}에 미리보기를 만들어요. ${s.weeklySkipDay ? "기준일(금요일) 수업은 일간 알림톡이 따로 가니 빼고, 월요일부터 전날까지 한 수업을 요약해요." : "기준일 수업까지 포함해 요약해요."} ${s.weeklyAuto && s.autoSend ? s.sendTime + "에 체크된 메시지를 자동으로 보내요." : "자동으로 보내지 않아요. 보낼 학생만 체크하고 '체크된 건 지금 보내기'를 눌러 주세요."}` : s.autoSend ? `${when} ${s.composeTime}에 미리보기를 만들고, ${s.sendTime}에 체크된 메시지를 자동으로 보내요.` : `${when} ${s.composeTime}에 미리보기를 만들어요. 자동 발송은 꺼져 있어요.`;
+  const when = S.kind === "daily" || S.kind === "missing" || S.kind === "warn" || S.kind === "wwarn" || S.kind === "disc" ? "매일" : S.kind === "weekly" ? `매주 ${DOW[s.weeklyDay]}요일` : "매달 말일";
+  const auto = S.kind === "disc" ? `오늘 수업에서 학생 칸의 '사진·영상·녹음'으로 디스커션 녹음을 올린 학생의 학부모님께만 따로 보내요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}. 발송 시간이 지나서 올린 녹음은 여기서 '지금 보내기'를 눌러 주세요.${s.channel === "ata" && !((s.ata && s.ata.disc && s.ata.disc.id) || (s.ata2 && s.ata2.disc && s.ata2.disc.id)) ? " <b>디스커션 녹음 알림톡 템플릿이 아직 등록되지 않아서 보내지지 않아요 (관리 → 알림톡).</b>" : ""}` : S.kind === "wwarn" ? (s.wwOn !== false ? `최근 ${s.wwWindow || 12}번 수업 중 라이팅 미완료가 ${s.wwCount || 5}번 쌓인 학생의 학부모님께만 따로 보내요 (그날도 미완료일 때). 보낸 뒤에는 다시 0부터 세요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : "라이팅 알림이 꺼져 있어요. 관리 탭에서 켤 수 있어요.") : S.kind === "warn" ? (s.warnOn ? `숙제 ${s.warnPart ? "미제출·미흡" : "미제출"}이 ${s.warnCount}번 쌓인 학생의 학부모님께만 따로 보내요. 보낸 뒤에는 다시 0부터 세요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : "누적 알림이 꺼져 있어요. 관리 탭에서 켤 수 있어요.") : S.kind === "missing" ? (s.missingAuto ? `숙제를 ${s.missingPart ? "미제출·미흡" : "미제출"}로 체크한 학생의 학부모님께만 따로 보내요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : `미제출 알림 자동 발송이 꺼져 있어요. 필요할 때 "지금 미리보기 만들기"를 누른 뒤 보내세요.`) : S.kind === "monthly" ? `${when} ${s.composeTime}에 미리보기를 만들어요. ${s.monthlyAuto && s.autoSend ? s.sendTime + "에 체크된 메시지를 자동으로 보내요." : "자동으로 보내지 않아요. 보낼 학생만 체크하고 '체크된 건 지금 보내기'를 눌러 주세요."}` : S.kind === "weekly" ? `${when} ${s.composeTime}에 미리보기를 만들어요. ${s.weeklySkipDay ? "기준일(금요일) 수업은 일간 알림톡이 따로 가니 빼고, 월요일부터 전날까지 한 수업을 요약해요." : "기준일 수업까지 포함해 요약해요."} ${s.weeklyAuto && s.autoSend ? s.sendTime + "에 체크된 메시지를 자동으로 보내요." : "자동으로 보내지 않아요. 보낼 학생만 체크하고 '체크된 건 지금 보내기'를 눌러 주세요."}` : s.autoSend ? `${when} ${s.composeTime}에 미리보기를 만들고, ${s.sendTime}에 체크된 메시지를 자동으로 보내요.` : `${when} ${s.composeTime}에 미리보기를 만들어요. 자동 발송은 꺼져 있어요.`;
   $("#ml").innerHTML = `
     ${S.sms && !S.sms.ready ? `<div class="info warn">솔라피 설정이 아직 없어서 메시지가 나가지 않아요. (${S.sms.missing.join(", ")})</div>` : ""}
     <div class="info">${auto}${d.sentAuto ? " <b>오늘 자동 발송 완료.</b>" : ""}</div>
