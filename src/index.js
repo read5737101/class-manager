@@ -83,7 +83,7 @@ const DEFAULTS = {
     missing: "{학원}입니다.\n{학생명} 어머님, 숙제 안내드려요. ({날짜})\n\n지난 숙제: {지난 숙제 내용}\n확인 결과: {지난 숙제 결과}\n\n다음 수업 전까지 꼭 해 올 수 있도록 집에서 한 번 챙겨 주세요.\n오늘 숙제: {숙제}",
     warn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 숙제를 {누적 횟수}번 해 오지 못했어요.\n({누적 날짜})\n\n집에서 숙제 습관을 한 번 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 편하게 연락 주세요.",
     wwarn: "{학원}입니다.\n{학생명} 어머님, 안녕하세요.\n\n최근 {기준 수업}번 수업 중 라이팅을 {누적 횟수}번 완성하지 못하고 갔어요.\n({누적 날짜})\n\n집에서도 라이팅을 끝까지 마무리하는 습관을 함께 챙겨 주시면 감사하겠습니다.\n궁금하신 점은 언제든 편하게 연락 주세요.",
-    disc: "{학원}입니다.\n{학생명} 학생의 디스커션 녹음을 보내 드려요. ({날짜})\n\n함께 읽은 책: {책}\n녹음 듣기: {녹음 주소}\n\n녹음은 30일 동안 들으실 수 있어요.",
+    disc: "안녕하세요. {학원}입니다!\n오늘 {학생명} 학생 디스커션 수업 피드백 드립니다^^\n\n■ 읽은 도서: {책}\n■ 태도: {태도}\n\n선생님 피드백과 녹음 보기: {녹음 주소}\n(녹음은 30일 동안 보관돼요)",
     weekly: "{학원}입니다.\n{인사}\n\n[{학생명} 주간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n라이팅: {라이팅 완성}\n이번 주 읽은 책:\n{진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
     monthly: "{학원}입니다.\n{인사}\n\n[{학생명} 월간 리포트 · {기간}]\n출석: {출석 요약}\n숙제 완료율: {숙제 완료율}\n이번 달 진도: {진도}\n선생님 코멘트: {코멘트}\n\n{주간 멘트}\n{마무리}",
   },
@@ -317,6 +317,8 @@ async function init(env) {
       // 텀 종료 레포트 초안 (예전 굿바이 레포트, 한 텀을 마치며 부모님께 드리는 학습 정리 PDF)
       q("CREATE TABLE IF NOT EXISTS goodbyes (id TEXT PRIMARY KEY, sid TEXT NOT NULL, dfrom TEXT NOT NULL, dto TEXT NOT NULL, data TEXT, by TEXT, at INTEGER NOT NULL)"),
       q("CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, sid TEXT NOT NULL, date TEXT NOT NULL, type TEXT, mime TEXT, size INTEGER, by TEXT, at INTEGER)"),
+      // 디스커션 피드백 (학생·수업 날짜마다 하나). 녹음은 30일 뒤 지워져도 피드백 글은 남아요
+      q("CREATE TABLE IF NOT EXISTS discfb (sid TEXT NOT NULL, date TEXT NOT NULL, att TEXT, attnote TEXT, body TEXT, nxt TEXT, by TEXT, at INTEGER, PRIMARY KEY (sid, date))"),
       q("CREATE INDEX IF NOT EXISTS media_sd ON media(sid, date)"),
     ]);
     {
@@ -563,15 +565,25 @@ async function photoLink(env, s, sid, date) {
 }
 // 디스커션 녹음: 사진과 따로, 녹음만 모아 보여 주는 페이지 {baseUrl}/r/{학생}.{날짜}.{서명} (알림톡 버튼: /r/#{녹음코드})
 async function discCode(env, sid, date) { return `${sid}.${date}.${await mediaSig(env, sid, date)}`; }
+// 학부모님이 알림톡 [피드백·녹음 보기]로 여는 페이지: 학원 사이트 게시글처럼 인사 → 읽은 도서 → 녹음 → 태도 → 디스커션 → 앞으로 → 마무리
+const DISC_ATT = ["Excellent", "Good", "Satisfactory", "Needs Improvement"];
 async function discPage(env, sid, date, sig) {
-  const page = (body, st = 200) => new Response(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>디스커션 녹음</title><style>${PAGE_CSS}audio{display:block;width:100%;margin:14px 0 4px}figure{padding:16px 16px 4px}figcaption{font-weight:700;font-size:15px}</style></head><body><main>${body}</main></body></html>`, { status: st, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, max-age=60" } });
+  const page = (body, st = 200) => new Response(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>디스커션 피드백</title><style>${PAGE_CSS}audio{display:block;width:100%;margin:12px 0 4px}figure{padding:14px 16px 4px}figcaption{font-weight:700;font-size:15px}.card{background:#fff;border:1px solid #E3DFD5;border-radius:16px;padding:18px 18px 8px;margin:0 0 14px;line-height:1.75;font-size:15.5px}.card h2{font-size:15.5px;margin:0 0 4px}.card div{margin:0 0 14px;white-space:pre-line;word-break:keep-all}.att{display:inline-block;background:#E8F3EC;color:#1F6B3A;border-radius:6px;padding:0 8px;font-weight:700;margin-right:4px}.hi{font-size:15.5px;line-height:1.75;margin:0 0 14px}</style></head><body><main>${body}</main></body></html>`, { status: st, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, max-age=60" } });
   if (!isDate(date) || sig !== (await mediaSig(env, sid, date))) return page("<h1>열 수 없는 링크예요</h1><p>주소가 바뀌었거나 잘못됐어요. 학원에 문의해 주세요.</p>", 404);
   const st = await one(env, "SELECT name, cls FROM students WHERE id=?", sid), s = await settings(env);
   const esc = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const ms = await all(env, "SELECT id FROM media WHERE sid=? AND date=? AND type='audio' ORDER BY at", sid, date);
-  const book = await discBook(env, st, sid, date);
-  const items = ms.map((m, i) => { const src = `/m/${m.id}?t=${sig}`; return `<figure><figcaption>녹음${ms.length > 1 ? " " + (i + 1) : ""}</figcaption><audio src="${src}" controls preload="metadata"></audio><a class="dl" href="${src}" download>녹음 저장하기</a></figure>`; }).join("");
-  return page(`<h1>${esc(st ? st.name : "")} 디스커션 녹음</h1><p>${esc(s.academy)} · ${dLabel(date)}${book ? " · " + esc(book) : ""}${ms.length ? "" : "<br>보관 기간(30일)이 지나 녹음이 지워졌어요."}</p>${items}`);
+  const fb = await one(env, "SELECT * FROM discfb WHERE sid=? AND date=?", sid, date);
+  const book = await discBook(env, st, sid, date), name = st ? st.name : "";
+  const audio = ms.map((m, i) => { const src = `/m/${m.id}?t=${sig}`; return `<figure><figcaption>▶ 디스커션 녹음${ms.length > 1 ? " " + (i + 1) : ""}</figcaption><audio src="${src}" controls preload="metadata"></audio><a class="dl" href="${src}" download>녹음 저장하기</a></figure>`; }).join("")
+    || `<figure><figcaption>디스커션 녹음</figcaption><p style="margin:8px 0 14px">보관 기간(30일)이 지나 녹음이 지워졌어요. 선생님 피드백은 계속 보실 수 있어요.</p></figure>`;
+  const sec = (h, t) => (t ? `<h2>■ ${h}</h2><div>${t}</div>` : "");
+  const card = fb && (fb.att || fb.body || fb.nxt) ? `<div class="card">${sec("읽은 도서", esc(book))}${sec("태도", fb.att ? `<span class="att">${esc(fb.att)}</span>${fb.attnote ? " " + esc(fb.attnote) : ""}` : "")}${sec("디스커션", esc(fb.body))}${fb.nxt ? `<div>${esc(fb.nxt)}</div>` : ""}</div>` : book ? `<div class="card">${sec("읽은 도서", esc(book))}</div>` : "";
+  const tel = s.academyPhone ? ` (${esc(s.academyPhone)})` : "";
+  return page(`<h1>${esc(name)} 학생 디스커션 피드백</h1><p>${esc(s.academy)} · ${dLabel(date)}</p>
+    <div class="hi">안녕하세요. ${esc(s.academy)}입니다!<br>오늘 ${esc(name)} 학생 수업 피드백 드립니다^^</div>
+    ${audio}${card}
+    <div class="hi">더 궁금하신 점 있으시면 언제든 편하게 문의 주세요${tel}.<br>감사합니다^^</div>`);
 }
 async function discBook(env, st, sid, date) {
   const nb = await one(env, "SELECT note FROM media WHERE sid=? AND date=? AND type='audio' AND COALESCE(note,'')!='' ORDER BY at DESC LIMIT 1", sid, date);
@@ -693,7 +705,7 @@ const ALIAS = {
   "한마디": "선생님한마디", "선생님코멘트": "선생님한마디", "출결": "출석", "출석여부": "출석", "일자": "날짜", "수업일": "날짜",
   "시간": "현재시각", "도착시간": "현재시각", "반이름": "반", "클래스": "반", "횟수": "누적횟수", "미제출횟수": "누적횟수", "사진": "사진링크", "사진보기": "사진링크", "링크": "사진주소", "사진url": "사진주소",
   "오늘진도": "수업진도", "오늘의수업진도": "수업진도", "학습": "학습내용", "오늘학습내용": "학습내용", "수업활동": "학습내용",
-  "녹음": "녹음주소", "녹음링크": "녹음주소", "녹음보기": "녹음주소", "녹음url": "녹음주소", "책제목": "책", "도서": "책", "도서명": "책", "읽은책": "책", "함께읽은책": "책", "디스커션책": "책", "수업날짜": "날짜",
+  "태도등급": "태도", "수업태도": "태도", "피드백보기": "녹음주소", "피드백주소": "녹음주소", "피드백코드": "녹음코드", "녹음": "녹음주소", "녹음링크": "녹음주소", "녹음보기": "녹음주소", "녹음url": "녹음주소", "책제목": "책", "도서": "책", "도서명": "책", "읽은책": "책", "함께읽은책": "책", "디스커션책": "책", "수업날짜": "날짜",
   "오늘학습": "수업진도", "학습성취": "선생님한마디", "다음학습": "다음수업",
   "학원전화": "학원연락처", "학원전화번호": "학원연락처", "학원번호": "학원연락처", "연락처": "학원연락처", "전화번호": "학원연락처", "문의": "학원연락처", "문의전화": "학원연락처", "대표번호": "학원연락처", "전달사항": "선생님한마디", "선생님전달사항": "선생님한마디", "특이사항": "선생님한마디", "숙제안내": "숙제", "숙제내용": "숙제",
 };
@@ -884,7 +896,9 @@ const UP_DAY = "date(at/1000 + 32400, 'unixepoch')";
 // 사진·녹음을 올리거나 지우면 아직 안 보낸 미리보기를 맞춰요. 녹음은 미리보기 시간이 지났으면 디스커션 안내를 바로 만들어 둬요
 async function syncMediaMsgs(env, type, date, sid, at) {
   if (type === "audio") {
-    date = at ? new Date(at + 9 * 3600e3).toISOString().slice(0, 10) : today(); // 녹음 안내는 올린 날 기준
+    const last = await one(env, "SELECT MAX(at) AS at FROM media WHERE sid=? AND date=? AND type='audio'", sid, date);
+    const t = (last && last.at) || at;
+    date = t ? new Date(t + 9 * 3600e3).toISOString().slice(0, 10) : today(); // 녹음 안내는 올린 날 기준
     if ((await getConf(env, `composed:disc:${date}`)) || (await one(env, "SELECT 1 AS x FROM msgs WHERE kind='disc' AND date=? AND sid=?", date, sid))) await compose(env, "disc", date, { only: new Set([sid]) });
   } else if (await getConf(env, `composed:daily:${date}`)) await compose(env, "daily", date, { only: new Set([sid]) });
 }
@@ -894,12 +908,16 @@ async function discFor(env, s, st, upDay) {
   const m = await one(env, `SELECT MAX(date) AS d FROM media WHERE sid=? AND type='audio' AND ${UP_DAY}=?`, st.id, upDay);
   if (!m || !m.d) return null;
   const date = m.d;
+  // 선생님 피드백(태도·디스커션)이 있어야 안내가 나가요. 피드백 페이지가 비어 있으면 보내지 않아요
+  const fb = await one(env, "SELECT att, body FROM discfb WHERE sid=? AND date=?", st.id, date);
+  if (!fb || !fb.att || !fb.body) return null;
   const c = st.cls ? await one(env, "SELECT name FROM classes WHERE id=?", st.cls) : null;
   const base = { "학원": s.academy, "학생명": st.name }, code = await discCode(env, st.id, date);
   return out(s, "disc", {
     ...base, "반": c ? c.name : "", "날짜": dLabel(date), "책": await discBook(env, st, st.id, date),
     "인사": fill(pick(s.phr.greet, st.id + date + "greet"), base), "마무리": fill(pick(s.phr.close, st.id + date + "close"), base),
     "녹음 주소": s.baseUrl ? `${s.baseUrl}/r/${code}` : "", "녹음코드": code,
+    "태도": fb.att,
   });
 }
 async function periodFor(env, s, st, from, to, kind) {
@@ -1265,8 +1283,28 @@ async function api(req, env, path) {
     const ms = ups.length ? await all(env, `SELECT sid, date, status, err FROM msgs WHERE kind='disc' AND date IN (${ups.map(() => "?").join(",")})`, ...ups) : [];
     const stOf = new Map(ms.map((m) => [m.sid + "|" + m.date, m]));
     const items = [];
-    for (const r of rows) { const m = stOf.get(r.sid + "|" + r.up); items.push({ ...r, sig: await mediaSig(env, r.sid, r.date), status: m ? m.status : "", err: m ? m.err : "" }); }
+    const fbs = rows.length ? await all(env, `SELECT * FROM discfb WHERE ${rows.map(() => "(sid=? AND date=?)").join(" OR ")}`, ...rows.flatMap((r) => [r.sid, r.date])) : [];
+    const fbOf = new Map(fbs.map((f) => [f.sid + "|" + f.date, f]));
+    for (const r of rows) { const m = stOf.get(r.sid + "|" + r.up), f = fbOf.get(r.sid + "|" + r.date); items.push({ ...r, sig: await mediaSig(env, r.sid, r.date), status: m ? m.status : "", err: m ? m.err : "", fb: f ? { att: f.att || "", attnote: f.attnote || "", body: f.body || "", nxt: f.nxt || "" } : null }); }
     return json({ students, items, today: today(), media: !!(env.MEDIA || env.VIDEO), bigVideo: !!env.VIDEO });
+  }
+  // 디스커션 피드백 저장 (태도·디스커션·앞으로). 아직 안 보낸 안내가 있으면 태도를 맞춰 다시 만들어요
+  if (path === "/api/disc/feedback" && M === "POST") {
+    const b = await body(), st = await one(env, "SELECT * FROM students WHERE id=?", String(b.sid || ""));
+    if (!st || !st.cls || !(await canClass(env, me, st.cls))) return fail(403, "이 학생은 고칠 수 없어요.");
+    if (!isDate(b.date)) bad("수업 날짜를 골라 주세요.");
+    const att = DISC_ATT.includes(b.att) ? b.att : null;
+    await run(env, "INSERT INTO discfb (sid, date, att, attnote, body, nxt, by, at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(sid, date) DO UPDATE SET att=excluded.att, attnote=excluded.attnote, body=excluded.body, nxt=excluded.nxt, by=excluded.by, at=excluded.at",
+      st.id, b.date, att, clip(b.attnote, 300) || null, clip(b.body, 3000) || null, clip(b.nxt, 1000) || null, me.name, Date.now());
+    if (b.book !== undefined) await run(env, "UPDATE media SET note=? WHERE sid=? AND date=? AND type='audio'", clip(b.book, 120) || null, st.id, b.date);
+    // 녹음을 올린 날이 지나서 피드백을 적었고 아직 안내가 안 나갔으면, 오늘 저녁에 나가도록 '올린 날'을 오늘로 옮겨요
+    const au = await one(env, `SELECT MAX(at) AS at, MAX(${UP_DAY}) AS up FROM media WHERE sid=? AND date=? AND type='audio'`, st.id, b.date);
+    if (au && au.at) {
+      const sent = await one(env, "SELECT 1 AS x FROM msgs WHERE kind='disc' AND sid=? AND date=? AND status='sent'", st.id, au.up);
+      if (!sent && au.up !== today()) await run(env, "UPDATE media SET at=? WHERE sid=? AND date=? AND type='audio' AND at=?", Date.now(), st.id, b.date, au.at);
+      await syncMediaMsgs(env, "audio", b.date, st.id);
+    }
+    return json({ ok: true, sent: !!(au && au.at && (await one(env, "SELECT 1 AS x FROM msgs WHERE kind='disc' AND sid=? AND date=? AND status='sent'", st.id, au.up))) });
   }
   // 한 학생의 최근 수업 날짜와 그날 책 (녹음할 수업 고르기)
   if (path === "/api/disc/lessons" && M === "GET") {
@@ -1751,7 +1789,7 @@ async function api(req, env, path) {
       const notes = await syncAta(env, s); // if the lookup fails, still send with the saved text and report why
       const a = s.pfId && (b.ataStyle === "cushion" ? s.ata2 : s.ata) && (b.ataStyle === "cushion" ? s.ata2 : s.ata)[b.ataKind];
       if (!a || !a.id || !a.body) return json({ ok: false, msg: "이 메시지의 알림톡 템플릿 ID와 내용을 먼저 저장해 주세요." });
-      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "집계 기간": "11/2~11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": b.ataKind === "weekly" || b.ataKind === "monthly" ? "4회 중 3회 완성" : "완료", "라이팅 미완료 날짜": "12/3", "학원 연락처": s.academyPhone || "", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "책": "Holes (Ch1-5)", "녹음 주소": "", "녹음코드": "sample.2026-01-01.0", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
+      const sample = { "학원": s.academy, "학생명": "홍길동", "반": "샘플반", "날짜": dLabel(today()), "출석": "출석", "오늘 할 일": "Unit 1 Lesson 2", "숙제": "워크북 p.6~7", "다음 수업": "Unit 1 Review", "지난 숙제 결과": "완료", "지난 숙제 내용": "워크북 p.4~5", "선생님 한마디": "발음이 좋아졌어요", "현재 시각": hhmm(), "수업 시간": "16:00", "누적 횟수": "5", "누적 날짜": "11/2, 11/3, 11/5, 11/6, 11/9", "집계 기간": "11/2~11/9", "기준 수업": "12", "라이팅": "완료", "라이팅 완성": b.ataKind === "weekly" || b.ataKind === "monthly" ? "4회 중 3회 완성" : "완료", "라이팅 미완료 날짜": "12/3", "학원 연락처": s.academyPhone || "", "기간": "11/9~11/13", "출석 요약": "출석 4회", "숙제 완료율": "80% (4/5)", "진도": "Unit 1 → Unit 2", "코멘트": "열심히 했어요", "학습 내용": "Unit 2 본문 읽기 + 단어 시험", "수업 진도": "Unit 1 Review", "사진 주소": "", "사진 링크": "", "사진코드": "sample.0", "책": "Holes (Ch1-5)", "녹음 주소": "", "녹음코드": "sample.2026-01-01.0", "태도": "Excellent", "인사": "홍길동 어머님, 안녕하세요 😊", "마무리": "오늘도 감사합니다. 좋은 저녁 보내세요!", "숙제 멘트": "숙제를 꼼꼼히 해 왔어요.", "출석 멘트": "", "주간 멘트": "이번 주도 정말 잘 해냈어요." };
       const r = ataBuild(a.body, sample, a.btn);
       const sent = await sendOne(env, b.phone, r.text, s.academy, { pfId: s.pfId, templateId: a.id, variables: r.vars });
       return json({ ...sent, vars: r.vars, notes, msg: sent.ok ? undefined : sent.msg + (notes.length ? " / 템플릿 가져오기: " + notes.join(" / ") : "") });
@@ -1968,7 +2006,7 @@ async function api(req, env, path) {
   }
   // 엑셀 불러오기에서 앱에 없던 학생을 한 번에 등록 (이미 같은 이름이 있으면 그 학생을 그대로 써요)
   // 학습 기록 초기화 (실제 사용 시작 전, 설정 단계에서 쌓인 기록 지우기) — 학생·반·선생님·설정·문구·알림톡·진도표는 그대로
-  const RESET_TABLES = [["records", "수업 기록"], ["lessonlog", "진도·숙제 기록"], ["msgs", "학부모 메시지(미리보기·보낸 기록)"], ["media", "수업 사진·영상"], ["goodbyes", "텀 종료 레포트"], ["pens", "예전 패널티 기록"]];
+  const RESET_TABLES = [["records", "수업 기록"], ["lessonlog", "진도·숙제 기록"], ["msgs", "학부모 메시지(미리보기·보낸 기록)"], ["media", "수업 사진·영상"], ["goodbyes", "텀 종료 레포트"], ["discfb", "디스커션 피드백"], ["pens", "예전 패널티 기록"]];
   if (path === "/api/reset/learning" && M === "GET") {
     const counts = [];
     for (const [t, label] of RESET_TABLES) counts.push({ label, n: (await one(env, `SELECT COUNT(*) AS n FROM ${t}`)).n });

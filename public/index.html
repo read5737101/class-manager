@@ -194,7 +194,7 @@ const ATA_SUG = {
   daily: "#{학원}입니다.\n#{학생명} 학생의 오늘(#{날짜}) 수업 안내드립니다.\n\n■ 출석: #{출석}\n■ 오늘 수업: #{오늘할일}\n■ 숙제: #{숙제}\n■ 다음 수업: #{다음수업}\n■ 지난 숙제: #{지난숙제결과}\n■ 선생님 한마디: #{선생님한마디}\n■ 수업 사진: #{사진주소}",
   missing: "#{학원}입니다.\n#{학생명} 학생의 숙제 안내드립니다.\n\n■ 날짜: #{날짜}\n■ 숙제 확인: #{지난숙제결과}\n■ 숙제 내용: #{지난숙제내용}\n\n가정에서 한 번 확인 부탁드립니다.",
   warn: "#{학원}입니다.\n#{학생명} 학생의 숙제가 #{누적횟수}회 제출되지 않아 안내드립니다.\n\n■ 미제출 날짜: #{누적날짜}\n\n가정에서 숙제 확인 부탁드립니다.",
-  disc: "#{학원}입니다.\n#{학생명} 학생의 디스커션 녹음을 보내 드립니다.\n\n■ 수업 날짜: #{날짜}\n■ 함께 읽은 책: #{책}\n\n아래 [녹음 듣기] 버튼을 누르면 바로 들으실 수 있어요.\n녹음은 30일 동안 보관됩니다.\n\n문의: #{학원연락처}",
+  disc: "안녕하세요. #{학원}입니다!\n오늘 #{학생명} 학생 디스커션 수업 피드백 드립니다^^\n\n■ 수업 날짜: #{날짜}\n■ 읽은 도서: #{책}\n■ 태도: #{태도}\n\n아래 [피드백·녹음 보기] 버튼을 누르시면 선생님 피드백 전문과 디스커션 녹음을 보실 수 있어요. (녹음은 30일 동안 보관됩니다)\n\n더 궁금하신 점 있으시면 언제든 편하게 문의 주세요.\n#{학원연락처}",
   wwarn: "#{학원}입니다.\n#{학생명} 학생이 최근 #{기준수업}회 수업 중 라이팅을 #{누적횟수}회 완성하지 못해 안내드립니다.\n\n■ 미완료 날짜: #{누적날짜}\n\n가정에서도 라이팅 마무리를 함께 챙겨 주시면 감사하겠습니다.",
   weekly: "#{학원}입니다.\n#{학생명} 학생의 주간 리포트(#{기간})입니다.\n\n■ 출석: #{출석요약}\n■ 숙제 완료율: #{숙제완료율}\n■ 라이팅: #{라이팅완성}\n■ 읽은 책:\n#{진도}\n■ 선생님 코멘트: #{코멘트}",
   monthly: "#{학원}입니다.\n#{학생명} 학생의 월간 리포트(#{기간})입니다.\n\n■ 출석: #{출석요약}\n■ 숙제 완료율: #{숙제완료율}\n■ 라이팅: #{라이팅완성}\n■ 읽은 책:\n#{진도}\n■ 선생님 코멘트: #{코멘트}",
@@ -283,7 +283,7 @@ async function boot() {
 }
 
 /* ---------------- shell ---------------- */
-const APP_VER = "v11.78 선생님도 새 학생 등록";
+const APP_VER = "v11.79 디스커션 피드백";
 function shell() {
   const tabs = [["day", "오늘 수업"], ["rec", "디스커션 녹음"], ["msgs", "학부모 메시지"], ["sent", "보낸 메시지"], ["missing", "미제출"], ["status", "현황"], ["gb", "텀 종료 레포트"], ["manage", S.me.role === "director" ? "관리" : "내 반"]];
   $("#app").innerHTML = `<div class="top"><div class="in"><b>${esc(S.settings.academy)} 수업 관리</b><span class="who" style="opacity:.55;font-size:11px" title="앱 버전">${APP_VER}</span><span class="who">${esc(S.me.name)}</span><button id="lo">로그아웃</button></div>
@@ -700,7 +700,7 @@ async function uploadMedia(c, sid, files) {
   }
   const box = document.querySelector(`[data-thumbs="${sid}"]`); if (box) box.innerHTML = mediaThumbs(st);
   const lab = document.querySelector(`[data-up="${sid}"]`); if (lab) lab.parentElement.firstChild.textContent = `사진·영상·녹음 ${st.media.length || ""}`;
-  const auWhen = S.date !== S.today ? `오늘 저녁 학부모님께 '디스커션 녹음' 안내가 따로 가요 (수업 날짜 ${+S.date.slice(5, 7)}/${+S.date.slice(8)}로 안내돼요).` : `저녁에 학부모님께 '디스커션 녹음' 안내가 따로 가요.`;
+  const auWhen = `디스커션 녹음 탭에서 선생님 피드백을 적으면 학부모님께 안내가 가요.`;
   if (n) toast(au === n ? `녹음을 올렸어요. ${auWhen}` : au ? `${n}개 올렸어요. 녹음은 '디스커션 녹음' 안내로 따로 가요.` : `${n}개 올렸어요. 학부모 메시지에 "사진 보기" 링크가 들어가요.`);
 }
 function classCard(c) {
@@ -996,7 +996,7 @@ async function renderMsgs() {
   const pickedRows = rows.filter((r) => r.status === "sent" && S.rs.has(r.id));
   const waiting = waitNew + pickedRows.length;
   const when = S.kind === "daily" || S.kind === "missing" || S.kind === "warn" || S.kind === "wwarn" || S.kind === "disc" ? "매일" : S.kind === "weekly" ? `매주 ${DOW[s.weeklyDay]}요일` : "매달 말일";
-  const auto = S.kind === "disc" ? `오늘 수업에서 학생 칸의 '사진·영상·녹음'으로 디스커션 녹음을 올린 학생의 학부모님께만 따로 보내요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}. 발송 시간이 지나서 올린 녹음은 여기서 '지금 보내기'를 눌러 주세요.${s.channel === "ata" && !((s.ata && s.ata.disc && s.ata.disc.id) || (s.ata2 && s.ata2.disc && s.ata2.disc.id)) ? " <b>디스커션 녹음 알림톡 템플릿이 아직 등록되지 않아서 보내지지 않아요 (관리 → 알림톡).</b>" : ""}` : S.kind === "wwarn" ? (s.wwOn !== false ? `최근 ${s.wwWindow || 12}번 수업 중 라이팅 미완료가 ${s.wwCount || 5}번 쌓인 학생의 학부모님께만 따로 보내요 (그날도 미완료일 때). 보낸 뒤에는 다시 0부터 세요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : "라이팅 알림이 꺼져 있어요. 관리 탭에서 켤 수 있어요.") : S.kind === "warn" ? (s.warnOn ? `숙제 ${s.warnPart ? "미제출·미흡" : "미제출"}이 ${s.warnCount}번 쌓인 학생의 학부모님께만 따로 보내요. 보낸 뒤에는 다시 0부터 세요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : "누적 알림이 꺼져 있어요. 관리 탭에서 켤 수 있어요.") : S.kind === "missing" ? (s.missingAuto ? `숙제를 ${s.missingPart ? "미제출·미흡" : "미제출"}로 체크한 학생의 학부모님께만 따로 보내요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : `미제출 알림 자동 발송이 꺼져 있어요. 필요할 때 "지금 미리보기 만들기"를 누른 뒤 보내세요.`) : S.kind === "monthly" ? `${when} ${s.composeTime}에 미리보기를 만들어요. ${s.monthlyAuto && s.autoSend ? s.sendTime + "에 체크된 메시지를 자동으로 보내요." : "자동으로 보내지 않아요. 보낼 학생만 체크하고 '체크된 건 지금 보내기'를 눌러 주세요."}` : S.kind === "weekly" ? `${when} ${s.composeTime}에 미리보기를 만들어요. ${s.weeklySkipDay ? "기준일(금요일) 수업은 일간 알림톡이 따로 가니 빼고, 월요일부터 전날까지 한 수업을 요약해요." : "기준일 수업까지 포함해 요약해요."} ${s.weeklyAuto && s.autoSend ? s.sendTime + "에 체크된 메시지를 자동으로 보내요." : "자동으로 보내지 않아요. 보낼 학생만 체크하고 '체크된 건 지금 보내기'를 눌러 주세요."}` : s.autoSend ? `${when} ${s.composeTime}에 미리보기를 만들고, ${s.sendTime}에 체크된 메시지를 자동으로 보내요.` : `${when} ${s.composeTime}에 미리보기를 만들어요. 자동 발송은 꺼져 있어요.`;
+  const auto = S.kind === "disc" ? `디스커션 녹음 탭에서 녹음과 선생님 피드백(태도·디스커션)을 올린 학생의 학부모님께만 따로 보내요. 피드백이 없으면 보내지 않아요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}. 발송 시간이 지나서 올린 녹음은 여기서 '지금 보내기'를 눌러 주세요.${s.channel === "ata" && !((s.ata && s.ata.disc && s.ata.disc.id) || (s.ata2 && s.ata2.disc && s.ata2.disc.id)) ? " <b>디스커션 녹음 알림톡 템플릿이 아직 등록되지 않아서 보내지지 않아요 (관리 → 알림톡).</b>" : ""}` : S.kind === "wwarn" ? (s.wwOn !== false ? `최근 ${s.wwWindow || 12}번 수업 중 라이팅 미완료가 ${s.wwCount || 5}번 쌓인 학생의 학부모님께만 따로 보내요 (그날도 미완료일 때). 보낸 뒤에는 다시 0부터 세요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : "라이팅 알림이 꺼져 있어요. 관리 탭에서 켤 수 있어요.") : S.kind === "warn" ? (s.warnOn ? `숙제 ${s.warnPart ? "미제출·미흡" : "미제출"}이 ${s.warnCount}번 쌓인 학생의 학부모님께만 따로 보내요. 보낸 뒤에는 다시 0부터 세요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : "누적 알림이 꺼져 있어요. 관리 탭에서 켤 수 있어요.") : S.kind === "missing" ? (s.missingAuto ? `숙제를 ${s.missingPart ? "미제출·미흡" : "미제출"}로 체크한 학생의 학부모님께만 따로 보내요. ${s.composeTime}에 미리보기, ${s.autoSend ? s.sendTime + "에 자동 발송" : "자동 발송은 꺼져 있어요"}.` : `미제출 알림 자동 발송이 꺼져 있어요. 필요할 때 "지금 미리보기 만들기"를 누른 뒤 보내세요.`) : S.kind === "monthly" ? `${when} ${s.composeTime}에 미리보기를 만들어요. ${s.monthlyAuto && s.autoSend ? s.sendTime + "에 체크된 메시지를 자동으로 보내요." : "자동으로 보내지 않아요. 보낼 학생만 체크하고 '체크된 건 지금 보내기'를 눌러 주세요."}` : S.kind === "weekly" ? `${when} ${s.composeTime}에 미리보기를 만들어요. ${s.weeklySkipDay ? "기준일(금요일) 수업은 일간 알림톡이 따로 가니 빼고, 월요일부터 전날까지 한 수업을 요약해요." : "기준일 수업까지 포함해 요약해요."} ${s.weeklyAuto && s.autoSend ? s.sendTime + "에 체크된 메시지를 자동으로 보내요." : "자동으로 보내지 않아요. 보낼 학생만 체크하고 '체크된 건 지금 보내기'를 눌러 주세요."}` : s.autoSend ? `${when} ${s.composeTime}에 미리보기를 만들고, ${s.sendTime}에 체크된 메시지를 자동으로 보내요.` : `${when} ${s.composeTime}에 미리보기를 만들어요. 자동 발송은 꺼져 있어요.`;
   $("#ml").innerHTML = `
     ${S.sms && !S.sms.ready ? `<div class="info warn">솔라피 설정이 아직 없어서 메시지가 나가지 않아요. (${S.sms.missing.join(", ")})</div>` : ""}
     <div class="info">${auto}${d.sentAuto ? " <b>오늘 자동 발송 완료.</b>" : ""}</div>
@@ -1305,6 +1305,38 @@ function gbDoc(g) {
 // 화면 미리보기: PDF 한 페이지처럼 여백과 이중 테두리를 둘러서 보여 줘요
 const gbFrame = (html) => `<div style="background:#fff;padding:${GB_M[0]}px ${GB_M[1]}px ${GB_M[2]}px;position:relative;width:794px;box-sizing:border-box"><div style="position:absolute;inset:16px;border:1.2px solid ${GBC.gold};pointer-events:none"></div><div style="position:absolute;inset:21px;border:.6px solid ${GBC.green};opacity:.5;pointer-events:none"></div>${html}</div>`;
 /* ---------------- 디스커션 녹음 ---------------- */
+const DISC_ATT = ["Excellent", "Good", "Satisfactory", "Needs Improvement"];
+const TA = 'style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;line-height:1.6"';
+// 피드백 입력 칸: 태도(4단계) + 한 줄 설명, 디스커션 피드백, 앞으로의 방향
+function fbForm(f) {
+  f = f || {};
+  return `<div style="display:flex;flex-wrap:wrap;gap:6px">${DISC_ATT.map((a) => `<button type="button" class="btn ${f.att === a ? "dark" : ""}" data-att="${a}">${a}</button>`).join("")}</div>
+    <div style="margin-top:8px"><textarea id="fb_attnote" rows="2" placeholder="태도 한 줄 설명 — 예: 은율이는 오늘 책의 내용을 바탕으로 자신의 생각을 성실하게 표현하며 디스커션에 적극적으로 참여했습니다." ${TA}>${esc(f.attnote || "")}</textarea></div>
+    <h4 style="margin:14px 0 6px">디스커션 피드백</h4>
+    <textarea id="fb_body" rows="7" placeholder="줄거리 이해, 선생님 가이드가 얼마나 필요했는지, 오늘 깊이 이야기한 내용, 아이가 잘한 점…" ${TA}>${esc(f.body || "")}</textarea>
+    <h4 style="margin:14px 0 6px">앞으로의 방향 <small style="color:var(--mute);font-weight:400">(선택)</small></h4>
+    <textarea id="fb_nxt" rows="2" placeholder="예: 앞으로도 줄거리 요약에서 더 나아가 인물의 환경과 감정이 어떻게 변화하는지 살펴보며 깊이 있는 디스커션을 이어가면 좋을 것 같습니다." ${TA}>${esc(f.nxt || "")}</textarea>`;
+}
+function fbBind(f, onChange) {
+  $$("[data-att]").forEach((b) => (b.onclick = () => { f.att = f.att === b.dataset.att ? "" : b.dataset.att; $$("[data-att]").forEach((x) => x.classList.toggle("dark", x.dataset.att === f.att)); onChange && onChange(); }));
+  [["fb_attnote", "attnote"], ["fb_body", "body"], ["fb_nxt", "nxt"]].forEach(([id, k]) => { const el = $("#" + id); if (el) el.oninput = () => { f[k] = el.value; onChange && onChange(); }; });
+}
+const fbOk = (f) => !!(f && f.att && (f.body || "").trim());
+function recDraftSave(R) { try { localStorage.setItem("recDraft", JSON.stringify({ sid: R.sid, date: R.date, book: R.book, fb: R.fb })); } catch {} }
+function recDraftLoad() { try { return JSON.parse(localStorage.getItem("recDraft") || "null"); } catch { return null; } }
+function recDraftClear() { try { localStorage.removeItem("recDraft"); } catch {} }
+// 올린 녹음의 피드백 쓰기·고치기
+function editFb(it) {
+  const f = { ...(it.fb || {}) };
+  modal(`<h3 style="margin:0 0 4px">${esc(it.name)} 디스커션 피드백</h3><p class="mini" style="margin:0 0 12px">수업 ${+it.date.slice(5, 7)}/${+it.date.slice(8)}${it.note ? " · " + esc(it.note) : ""}${it.status === "sent" ? " · 이미 보낸 안내예요. 고치면 학부모님 화면의 피드백 글만 바뀌어요." : ""}</p>
+    <h4 style="margin:0 0 6px">태도</h4>${fbForm(f)}<p class="err" id="merr"></p>
+    <div class="bar" style="margin-top:12px"><span class="sp"></span><button class="btn" onclick="closeModal()">취소</button><button class="btn dark" id="fbgo">저장</button></div>`);
+  fbBind(f);
+  $("#fbgo").onclick = async () => {
+    if (!fbOk(f)) { $("#merr").textContent = "태도와 디스커션 피드백을 적어 주세요."; return; }
+    try { await api("/api/disc/feedback", { sid: it.sid, date: it.date, ...f }); closeModal(); toast(it.status === "sent" ? "피드백을 고쳤어요." : "피드백을 저장했어요. 오늘 저녁 학부모님께 안내가 가요."); renderRec(); } catch (e) { $("#merr").textContent = e.message; }
+  };
+}
 // 녹음만 올리는 곳: 학생 → 녹음한 수업 날짜 → 책 → 파일. 수업한 날이 지나서 올려도 돼요 (안내는 올린 날 저녁에 나가요)
 async function renderRec(reload = true) {
   const m = $("#main");
@@ -1313,18 +1345,19 @@ async function renderRec(reload = true) {
     if (!d) m.innerHTML = `<p class="empty">불러오는 중…</p>`;
     try { d = S.recD = await api("/api/disc"); } catch (e) { m.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
   }
-  const R = (S.rec = S.rec || { sid: "", date: "", book: "", bookEdited: false, lessons: [], q: "" });
+  if (!S.rec) { const dr = recDraftLoad(); S.rec = { sid: "", date: "", book: "", bookEdited: false, lessons: [], q: "", fb: {} }; if (dr && dr.sid && d.students.some((x) => x.id === dr.sid)) { Object.assign(S.rec, dr, { bookEdited: !!dr.book, fb: dr.fb || {} }); try { S.rec.lessons = (await api(`/api/disc/lessons?sid=${dr.sid}`)).lessons; } catch {} } }
+  const R = S.rec; R.fb = R.fb || {};
   if (R.sid && !d.students.some((x) => x.id === R.sid)) Object.assign(R, { sid: "", date: "", book: "", lessons: [] });
   const md = (x) => `${+x.slice(5, 7)}/${+x.slice(8)}`;
   const stu = d.students.find((x) => x.id === R.sid);
   const hits = R.q.trim() ? d.students.filter((x) => x.name.replace(/\s/g, "").includes(R.q.replace(/\s/g, ""))).slice(0, 12) : [];
-  const stTag = (it) => it.status === "sent" ? `<span class="tag" style="background:var(--go-bg,#dff1e5);color:var(--go)">보냄</span>`
+  const stTag = (it) => !fbOk(it.fb) && it.status !== "sent" ? `<span class="tag warn">피드백 없음 · 안내 안 나감</span>` : it.status === "sent" ? `<span class="tag" style="background:var(--go-bg,#dff1e5);color:var(--go)">보냄</span>`
     : it.status === "failed" ? `<span class="tag" style="background:#fadcda;color:#a3221d" title="${esc(it.err || "")}">실패</span>`
     : it.status === "draft" ? `<span class="tag">${it.up === d.today ? "오늘 저녁 발송" : "보내기 전"}</span>`
     : `<span class="tag">${it.up === d.today ? "오늘 저녁 발송" : "안내 없음"}</span>`;
   m.innerHTML = `
     ${d.media ? "" : `<div class="info warn">녹음 저장 공간이 연결되지 않았어요. 원장님께 알려 주세요.</div>`}
-    <div class="info">10~12번 수업에 한 번 하는 1:1 디스커션 녹음을 올리는 곳이에요. 수업한 날이 지나서 올려도 돼요. <b>올린 날 저녁 ${esc((S.settings && S.settings.sendTime) || "20:30")}</b>에 학부모님께 '디스커션 녹음 안내'가 따로 가요(수업 날짜와 책 제목이 들어가요).</div>
+    <div class="info">10~12번 수업에 한 번 하는 1:1 디스커션의 <b>녹음과 선생님 피드백</b>을 올리는 곳이에요. 수업한 날이 지나서 올려도 돼요. <b>올린 날 저녁 ${esc((S.settings && S.settings.sendTime) || "20:30")}</b>에 학부모님께 알림톡이 가고, 버튼을 누르시면 피드백 전문과 녹음을 보실 수 있어요.</div>
     <div class="sec" id="recbox">
       <h3 style="margin:0 0 8px">1. 학생</h3>
       ${stu ? `<div class="bar" style="margin:0"><span class="tag" style="font-size:15px;padding:6px 12px"><b>${esc(stu.name)}</b> · ${esc(stu.cname)}</span><button class="btn sm" id="rchg">다른 학생</button></div>`
@@ -1337,25 +1370,29 @@ async function renderRec(reload = true) {
       <h3 style="margin:18px 0 8px">3. 함께 읽은 책</h3>
       <input id="rbook" value="${esc(R.book)}" placeholder="예: Holes (Ch16-20)" style="width:100%;max-width:440px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px">
       <p class="mini" style="margin:6px 0 0">그날 오늘진도가 자동으로 들어가요. 다르면 고쳐 주세요.</p>
-      <h3 style="margin:18px 0 8px">4. 녹음 파일</h3>
+      <h3 style="margin:18px 0 8px">4. 선생님 피드백 — 태도</h3>
+      ${fbForm(R.fb)}
+      <h3 style="margin:18px 0 8px">5. 녹음 파일</h3>
       <label class="btn dark" style="display:inline-flex;align-items:center;gap:6px;${R.date ? "" : "opacity:.5;pointer-events:none"}">🎙 녹음 파일 골라 올리기<input type="file" id="rfile" accept="audio/*,.m4a,.mp3,.wav,.aac" hidden></label>
       ${R.date ? "" : `<span class="mini" style="margin-left:8px">먼저 수업 날짜를 골라 주세요.</span>`}` : ""}
     </div>
     <div class="sec"><h3 style="margin:0 0 10px">최근 30일 올린 녹음 ${d.items.length ? d.items.length + "개" : ""}</h3>
-      ${d.items.length ? d.items.map((it) => `<div class="msg" style="padding:12px"><div class="h" style="flex-wrap:wrap;gap:6px"><b>${esc(it.name)}</b><span class="mini">수업 ${md(it.date)} · 올린 날 ${md(it.up)} · ${esc(it.by || "")}${it.note ? " · " + esc(it.note) : ""}</span><span class="sp"></span>${stTag(it)}<button class="btn sm" data-rdel="${it.id}">지우기</button></div>
+      ${d.items.length ? d.items.map((it) => `<div class="msg" style="padding:12px"><div class="h" style="flex-wrap:wrap;gap:6px"><b>${esc(it.name)}</b><span class="mini">수업 ${md(it.date)} · 올린 날 ${md(it.up)} · ${esc(it.by || "")}${it.note ? " · " + esc(it.note) : ""}</span><span class="sp"></span>${it.fb && it.fb.att ? `<span class="tag">${esc(it.fb.att)}</span>` : ""}${stTag(it)}<button class="btn sm" data-rfb="${it.id}">${fbOk(it.fb) ? "피드백 고치기" : "피드백 쓰기"}</button><button class="btn sm" data-rdel="${it.id}">지우기</button></div>
+        ${it.fb && it.fb.body ? `<div style="font-size:13px;color:var(--ink2);margin-top:6px;white-space:pre-line;max-height:3.2em;overflow:hidden">${esc(it.fb.body)}</div>` : ""}
         <audio src="/m/${it.id}?t=${it.sig}" controls preload="none" style="width:100%;margin-top:8px"></audio></div>`).join("") : `<p class="empty">아직 올린 녹음이 없어요.</p>`}
     </div>`;
   const q = $("#rq"); if (q) { q.oninput = () => { R.q = q.value; const pos = q.selectionStart; renderRecSoon(pos); }; }
   $$("[data-rsid]").forEach((b) => (b.onclick = async () => {
-    Object.assign(R, { sid: b.dataset.rsid, date: "", book: "", bookEdited: false, lessons: [], q: "" });
+    Object.assign(R, { sid: b.dataset.rsid, date: "", book: "", bookEdited: false, lessons: [], q: "", fb: {} });
     try { R.lessons = (await api(`/api/disc/lessons?sid=${R.sid}`)).lessons; } catch (e) { toast(e.message); }
     if (R.lessons[0]) { R.date = R.lessons[0].date; R.book = R.lessons[0].book; }
     renderRec(false);
   }));
-  const ch = $("#rchg"); if (ch) ch.onclick = () => { Object.assign(R, { sid: "", date: "", book: "", lessons: [] }); renderRec(false); };
+  const ch = $("#rchg"); if (ch) ch.onclick = () => { if ((R.fb.body || R.fb.attnote) && !confirm("적던 피드백이 지워져요. 다른 학생을 고를까요?")) return; Object.assign(R, { sid: "", date: "", book: "", lessons: [], fb: {} }); recDraftClear(); renderRec(false); };
   $$("[data-rdate]").forEach((b) => (b.onclick = () => { R.date = b.dataset.rdate; if (!R.bookEdited) R.book = (R.lessons.find((l) => l.date === R.date) || {}).book || ""; renderRec(false); }));
   const dp = $("#rdpick"); if (dp) dp.onchange = () => { if (dp.value) { R.date = dp.value; if (!R.bookEdited) R.book = (R.lessons.find((l) => l.date === R.date) || {}).book || ""; renderRec(false); } };
-  const bk = $("#rbook"); if (bk) bk.oninput = () => { R.book = bk.value; R.bookEdited = true; };
+  const bk = $("#rbook"); if (bk) bk.oninput = () => { R.book = bk.value; R.bookEdited = true; recDraftSave(R); };
+  if (stu) fbBind(R.fb, () => recDraftSave(R));
   const fi = $("#rfile"); if (fi) fi.onchange = async () => {
     const f = audioFix(fi.files[0]); fi.value = "";
     if (!f) return;
@@ -1363,6 +1400,7 @@ async function renderRec(reload = true) {
     const big = f.size > 20 * 1024 * 1024;
     if (big && !d.bigVideo) { toast("녹음은 20MB(약 20분)까지 올릴 수 있어요."); return; }
     const book = R.book.trim();
+    if (!fbOk(R.fb) && !confirm("태도와 디스커션 피드백이 비어 있어요.\n피드백 없이 올리면 학부모님께 안내가 가지 않아요(나중에 '피드백 쓰기'로 적을 수 있어요).\n녹음만 먼저 올릴까요?")) return;
     try {
       if (big) await uploadBig(R.sid, f, "녹음", R.date, { book });
       else {
@@ -1371,11 +1409,13 @@ async function renderRec(reload = true) {
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || "올리지 못했어요.");
       }
-      toast(`${stu.name} 녹음을 올렸어요. 오늘 저녁 학부모님께 '디스커션 녹음' 안내가 가요.`);
-      Object.assign(R, { sid: "", date: "", book: "", bookEdited: false, lessons: [] });
+      if (fbOk(R.fb) || R.fb.attnote || R.fb.nxt) await api("/api/disc/feedback", { sid: R.sid, date: R.date, ...R.fb });
+      toast(fbOk(R.fb) ? `${stu.name} 녹음과 피드백을 올렸어요. 오늘 저녁 학부모님께 안내가 가요.` : `${stu.name} 녹음을 올렸어요. 피드백을 적으면 안내가 가요.`);
+      Object.assign(R, { sid: "", date: "", book: "", bookEdited: false, lessons: [], fb: {} }); recDraftClear();
       renderRec();
     } catch (e) { toast(e.message); }
   };
+  $$("[data-rfb]").forEach((b) => (b.onclick = () => editFb(d.items.find((x) => x.id === b.dataset.rfb))));
   $$("[data-rdel]").forEach((b) => (b.onclick = async () => {
     if (!confirm("이 녹음을 지울까요? 아직 안 보낸 안내도 함께 사라져요.")) return;
     try { await api("/api/media/delete", { id: b.dataset.rdel }); toast("지웠어요"); renderRec(); } catch (e) { toast(e.message); }
