@@ -50,6 +50,8 @@ const DEFAULTS = {
   warnPart: false,
   // 라이팅 누적 알림: 최근 wwWindow번 수업 중 라이팅 미완료가 wwCount번이면 학부모께 따로 보내요
   wwOn: true,
+  discAuto: true, // 디스커션 녹음 안내 자동 발송 (일간과 따로)
+  discTime: "20:30", // 디스커션 녹음 안내 발송 시간 (미리보기는 30분 전)
   wwCount: 5,
   wwWindow: 12,
   missingPart: false,
@@ -323,7 +325,7 @@ async function init(env) {
     ]);
     {
       // columns added later; ignore "duplicate column" on databases that already have them
-      for (const sql of ["ALTER TABLE records ADD COLUMN part INTEGER", "ALTER TABLE records ADD COLUMN focus INTEGER", "ALTER TABLE records ADD COLUMN tests TEXT", "ALTER TABLE records ADD COLUMN skills TEXT", "ALTER TABLE records ADD COLUMN mood TEXT", "ALTER TABLE records ADD COLUMN writing TEXT", "ALTER TABLE curricula ADD COLUMN course TEXT", "ALTER TABLE classes ADD COLUMN course TEXT", "ALTER TABLE curricula ADD COLUMN loop INTEGER NOT NULL DEFAULT 1", "ALTER TABLE lessonlog ADD COLUMN cur TEXT", "ALTER TABLE classes ADD COLUMN rot TEXT", "ALTER TABLE students ADD COLUMN rot TEXT", "ALTER TABLE lessonlog ADD COLUMN ncur TEXT", "ALTER TABLE lessonlog ADD COLUMN nseq INTEGER", "ALTER TABLE msgs ADD COLUMN vars TEXT", "ALTER TABLE msgs ADD COLUMN ata TEXT", "ALTER TABLE msgs ADD COLUMN style TEXT", "ALTER TABLE students ADD COLUMN days TEXT", "ALTER TABLE msgs ADD COLUMN kakao INTEGER NOT NULL DEFAULT 1", "ALTER TABLE msgs ADD COLUMN sends INTEGER NOT NULL DEFAULT 0", "ALTER TABLE records ADD COLUMN hold TEXT", "ALTER TABLE msgs ADD COLUMN hold TEXT", "ALTER TABLE media ADD COLUMN store TEXT", "ALTER TABLE students ADD COLUMN hb TEXT", "ALTER TABLE students ADD COLUMN hbcode TEXT", "ALTER TABLE media ADD COLUMN note TEXT"]) await env.DB.prepare(sql).run().catch(() => {});
+      for (const sql of ["ALTER TABLE records ADD COLUMN part INTEGER", "ALTER TABLE records ADD COLUMN focus INTEGER", "ALTER TABLE records ADD COLUMN tests TEXT", "ALTER TABLE records ADD COLUMN skills TEXT", "ALTER TABLE records ADD COLUMN mood TEXT", "ALTER TABLE records ADD COLUMN writing TEXT", "ALTER TABLE curricula ADD COLUMN course TEXT", "ALTER TABLE classes ADD COLUMN course TEXT", "ALTER TABLE curricula ADD COLUMN loop INTEGER NOT NULL DEFAULT 1", "ALTER TABLE lessonlog ADD COLUMN cur TEXT", "ALTER TABLE classes ADD COLUMN rot TEXT", "ALTER TABLE students ADD COLUMN rot TEXT", "ALTER TABLE lessonlog ADD COLUMN ncur TEXT", "ALTER TABLE lessonlog ADD COLUMN nseq INTEGER", "ALTER TABLE msgs ADD COLUMN vars TEXT", "ALTER TABLE msgs ADD COLUMN ata TEXT", "ALTER TABLE msgs ADD COLUMN style TEXT", "ALTER TABLE students ADD COLUMN days TEXT", "ALTER TABLE msgs ADD COLUMN kakao INTEGER NOT NULL DEFAULT 1", "ALTER TABLE msgs ADD COLUMN sends INTEGER NOT NULL DEFAULT 0", "ALTER TABLE records ADD COLUMN hold TEXT", "ALTER TABLE msgs ADD COLUMN hold TEXT", "ALTER TABLE media ADD COLUMN store TEXT", "ALTER TABLE students ADD COLUMN hb TEXT", "ALTER TABLE students ADD COLUMN hbcode TEXT", "ALTER TABLE media ADD COLUMN note TEXT", "ALTER TABLE discfb ADD COLUMN book TEXT"]) await env.DB.prepare(sql).run().catch(() => {});
       // one-time: attendance alerts (등원·지각·결석) off — the daily report already carries 출석
       // one-time: 개별수업 학원이라 등원 요일이 정해져 있지 않아요 → 모든 반 월~일, 학생별 요일은 지워요 (매일 오늘 수업에 보여요)
       // one-time: 이 학원은 개별수업만 해요 → 예전에 그룹수업으로 만들어진 반을 모두 개별수업으로
@@ -586,6 +588,8 @@ async function discPage(env, sid, date, sig) {
     <div class="hi">더 궁금하신 점 있으시면 언제든 편하게 문의 주세요${tel}.<br>감사합니다^^</div>`);
 }
 async function discBook(env, st, sid, date) {
+  const fbk = await one(env, "SELECT book FROM discfb WHERE sid=? AND date=? AND COALESCE(book,'')!=''", sid, date);
+  if (fbk && fbk.book) return fbk.book; // 피드백과 함께 적은 책 제목
   const nb = await one(env, "SELECT note FROM media WHERE sid=? AND date=? AND type='audio' AND COALESCE(note,'')!='' ORDER BY at DESC LIMIT 1", sid, date);
   if (nb && nb.note) return nb.note; // 녹음 탭에서 직접 적은 책 제목
   const c = st && st.cls ? await one(env, "SELECT id, kind FROM classes WHERE id=?", st.cls) : null;
@@ -1063,7 +1067,6 @@ async function tick(env) {
   if (s.missingAuto) kinds.push("missing");
   if (s.warnOn) kinds.push("warn");
   if (s.wwOn) kinds.push("wwarn");
-  kinds.push("disc"); // 녹음을 올린 학생에게만 만들어져요
   if (s.weekly && dow(d) === Number(s.weeklyDay)) kinds.push("weekly");
   if (s.monthly && isLastDay(d)) kinds.push("monthly");
   for (const k of kinds) {
@@ -1076,6 +1079,13 @@ async function tick(env) {
       await sendDrafts(env, k, d);
       await setConf(env, `sent:${k}:${d}`, "1");
     }
+  }
+  // 디스커션 녹음 안내: 일간과 따로 정한 시간에 (미리보기는 30분 전). 녹음+피드백을 올린 학생에게만 만들어져요
+  {
+    const dt = s.discTime || "20:30", [hh, mm] = dt.split(":").map(Number), pm = Math.max(0, hh * 60 + mm - 30);
+    const dct = `${String(Math.floor(pm / 60)).padStart(2, "0")}:${String(pm % 60).padStart(2, "0")}`;
+    if (t >= dct && !(await getConf(env, `composed:disc:${d}`))) { await compose(env, "disc", d); await setConf(env, `composed:disc:${d}`, "1"); }
+    if (s.discAuto !== false && t >= dt && !(await getConf(env, `sent:disc:${d}`))) { await compose(env, "disc", d); await sendDrafts(env, "disc", d); await setConf(env, `sent:disc:${d}`, "1"); }
   }
   // 실패한 메시지만 밤 9시, 10시에 한 번씩 더 보내요 (그 사이 직접 다시 보내서 성공한 건 빠져요)
   if (s.retryFailed !== false) for (const [at, until] of [["21:00", "22:00"], ["22:00", "23:59"]]) {
@@ -1286,7 +1296,10 @@ async function api(req, env, path) {
     const fbs = rows.length ? await all(env, `SELECT * FROM discfb WHERE ${rows.map(() => "(sid=? AND date=?)").join(" OR ")}`, ...rows.flatMap((r) => [r.sid, r.date])) : [];
     const fbOf = new Map(fbs.map((f) => [f.sid + "|" + f.date, f]));
     for (const r of rows) { const m = stOf.get(r.sid + "|" + r.up), f = fbOf.get(r.sid + "|" + r.date); items.push({ ...r, sig: await mediaSig(env, r.sid, r.date), status: m ? m.status : "", err: m ? m.err : "", fb: f ? { att: f.att || "", attnote: f.attnote || "", body: f.body || "", nxt: f.nxt || "" } : null }); }
-    return json({ students, items, today: today(), media: !!(env.MEDIA || env.VIDEO), bigVideo: !!env.VIDEO });
+    // 피드백만 먼저 써 두고 녹음을 아직 안 올린 것 (최근 60일)
+    const pend = await all(env, `SELECT f.*, st.name FROM discfb f JOIN students st ON st.id=f.sid WHERE st.active=1 AND st.cls IN (${ph}) AND f.at > ? AND NOT EXISTS (SELECT 1 FROM media m WHERE m.sid=f.sid AND m.date=f.date AND m.type='audio') ORDER BY f.date DESC LIMIT 100`, ...ids, Date.now() - 60 * 86400e3);
+    const pending = pend.map((f) => ({ sid: f.sid, date: f.date, name: f.name, note: f.book || "", by: f.by, fb: { att: f.att || "", attnote: f.attnote || "", body: f.body || "", nxt: f.nxt || "" } }));
+    return json({ students, items, pending, today: today(), media: !!(env.MEDIA || env.VIDEO), bigVideo: !!env.VIDEO });
   }
   // 디스커션 피드백 저장 (태도·디스커션·앞으로). 아직 안 보낸 안내가 있으면 태도를 맞춰 다시 만들어요
   if (path === "/api/disc/feedback" && M === "POST") {
@@ -1296,7 +1309,7 @@ async function api(req, env, path) {
     const att = DISC_ATT.includes(b.att) ? b.att : null;
     await run(env, "INSERT INTO discfb (sid, date, att, attnote, body, nxt, by, at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(sid, date) DO UPDATE SET att=excluded.att, attnote=excluded.attnote, body=excluded.body, nxt=excluded.nxt, by=excluded.by, at=excluded.at",
       st.id, b.date, att, clip(b.attnote, 300) || null, clip(b.body, 3000) || null, clip(b.nxt, 1000) || null, me.name, Date.now());
-    if (b.book !== undefined) await run(env, "UPDATE media SET note=? WHERE sid=? AND date=? AND type='audio'", clip(b.book, 120) || null, st.id, b.date);
+    if (b.book !== undefined) { await run(env, "UPDATE media SET note=? WHERE sid=? AND date=? AND type='audio'", clip(b.book, 120) || null, st.id, b.date); await run(env, "UPDATE discfb SET book=? WHERE sid=? AND date=?", clip(b.book, 120) || null, st.id, b.date); }
     // 녹음을 올린 날이 지나서 피드백을 적었고 아직 안내가 안 나갔으면, 오늘 저녁에 나가도록 '올린 날'을 오늘로 옮겨요
     const au = await one(env, `SELECT MAX(at) AS at, MAX(${UP_DAY}) AS up FROM media WHERE sid=? AND date=? AND type='audio'`, st.id, b.date);
     if (au && au.at) {
@@ -1313,7 +1326,11 @@ async function api(req, env, path) {
     const recs = await all(env, "SELECT date FROM records WHERE sid=? AND att IN ('in','late') ORDER BY date DESC LIMIT 12", st.id);
     const logs = recs.length ? await all(env, `SELECT date, today FROM lessonlog WHERE unit=? AND date IN (${recs.map(() => "?").join(",")})`, "s:" + st.id, ...recs.map((r) => r.date)) : [];
     const bk = new Map(logs.map((l) => [l.date, l.today || ""]));
-    return json({ lessons: recs.map((r) => ({ date: r.date, book: bk.get(r.date) || "" })) });
+    const fbs = new Map((await all(env, "SELECT * FROM discfb WHERE sid=? ORDER BY date DESC LIMIT 30", st.id)).map((f) => [f.date, f]));
+    const aus = new Set((await all(env, "SELECT DISTINCT date FROM media WHERE sid=? AND type='audio'", st.id)).map((m) => m.date));
+    const fbOut = (f) => (f ? { att: f.att || "", attnote: f.attnote || "", body: f.body || "", nxt: f.nxt || "" } : null);
+    const dates = [...new Set([...recs.map((r) => r.date), ...[...fbs.keys()].filter((d) => !aus.has(d)).slice(0, 5)])].sort().reverse(); // 피드백만 써 둔 날도 버튼으로
+    return json({ lessons: dates.map((d) => { const f = fbs.get(d); return { date: d, book: (f && f.book) || bk.get(d) || "", fb: fbOut(f), audio: aus.has(d) }; }) });
   }
   if (path === "/api/media" && M === "POST") {
     if (!env.MEDIA) return fail(400, "사진 저장 공간이 연결되지 않았어요.");
@@ -2146,7 +2163,7 @@ async function api(req, env, path) {
       courses: Array.isArray(b.courses) ? [...new Set(b.courses.map((x) => clip(x, 30)).filter(Boolean))].slice(0, 12) : s.courses,
       academy: clip(b.academy, 30) || s.academy, academyPhone: b.academyPhone === undefined ? s.academyPhone || "" : clip(b.academyPhone, 30), composeTime: time(b.composeTime, s.composeTime), sendTime: time(b.sendTime, s.sendTime),
       notifyIn: !!b.notifyIn, notifyLate: !!b.notifyLate, notifyOut: !!b.notifyOut, atpl: { ...s.atpl },
-      autoSend: !!b.autoSend, warnOn: !!b.warnOn, warnPart: !!b.warnPart, warnCount: Math.min(30, Math.max(2, Math.round(Number(b.warnCount) || 5))), wwOn: b.wwOn === undefined ? s.wwOn !== false : !!b.wwOn, wwCount: Math.min(30, Math.max(1, Math.round(Number(b.wwCount ?? s.wwCount) || 5))), wwWindow: Math.min(60, Math.max(2, Math.round(Number(b.wwWindow ?? s.wwWindow) || 12))), missingAuto: !!b.missingAuto, missingPart: !!b.missingPart, weekly: !!b.weekly, monthlyAuto: b.monthlyAuto === undefined ? !!s.monthlyAuto : !!b.monthlyAuto, weeklyAuto: b.weeklyAuto === undefined ? !!s.weeklyAuto : !!b.weeklyAuto, weeklySkipDay: b.weeklySkipDay === undefined ? s.weeklySkipDay !== false : !!b.weeklySkipDay, monthly: !!b.monthly, evalMsg: b.evalMsg === undefined ? s.evalMsg !== false : !!b.evalMsg, retryFailed: b.retryFailed === undefined ? s.retryFailed !== false : !!b.retryFailed, weeklyDay: Math.min(6, Math.max(0, Number(b.weeklyDay) || 5)), tpl: { ...s.tpl },
+      autoSend: !!b.autoSend, warnOn: !!b.warnOn, warnPart: !!b.warnPart, warnCount: Math.min(30, Math.max(2, Math.round(Number(b.warnCount) || 5))), wwOn: b.wwOn === undefined ? s.wwOn !== false : !!b.wwOn, wwCount: Math.min(30, Math.max(1, Math.round(Number(b.wwCount ?? s.wwCount) || 5))), wwWindow: Math.min(60, Math.max(2, Math.round(Number(b.wwWindow ?? s.wwWindow) || 12))), discAuto: b.discAuto === undefined ? s.discAuto !== false : !!b.discAuto, discTime: time(b.discTime, s.discTime || "20:30"), missingAuto: !!b.missingAuto, missingPart: !!b.missingPart, weekly: !!b.weekly, monthlyAuto: b.monthlyAuto === undefined ? !!s.monthlyAuto : !!b.monthlyAuto, weeklyAuto: b.weeklyAuto === undefined ? !!s.weeklyAuto : !!b.weeklyAuto, weeklySkipDay: b.weeklySkipDay === undefined ? s.weeklySkipDay !== false : !!b.weeklySkipDay, monthly: !!b.monthly, evalMsg: b.evalMsg === undefined ? s.evalMsg !== false : !!b.evalMsg, retryFailed: b.retryFailed === undefined ? s.retryFailed !== false : !!b.retryFailed, weeklyDay: Math.min(6, Math.max(0, Number(b.weeklyDay) || 5)), tpl: { ...s.tpl },
     };
     if (n.sendTime <= n.composeTime) bad("발송 시간은 미리보기 시간보다 늦어야 해요.");
     // fields a form didn't send keep their saved value
